@@ -11,6 +11,14 @@ extern "C" {
 /** This module implements a variant of Schnorr signatures compliant with
  *  Bitcoin Improvement Proposal 340 "Schnorr Signatures for secp256k1"
  *  (https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki).
+ *
+ *  If SECP256K1_CURVE_BITS is 521, the scheme is not BIP 340. It has the same
+ *  structure with the 66-byte hash that secp256k1.h describes, the tags
+ *  "secp521r1/aux", "secp521r1/nonce" and "secp521r1/challenge", 66-byte
+ *  public keys, 132-byte signatures and 66 bytes of auxiliary randomness. A
+ *  message for secp256k1_schnorrsig_sign32 has 66 bytes, for example the
+ *  output of secp256k1_tagged_sha512 with two zero bytes in front. There is
+ *  no specification for the scheme yet and it may change.
  */
 
 /** A pointer to a function to deterministically generate a nonce.
