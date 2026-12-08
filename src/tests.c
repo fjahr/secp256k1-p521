@@ -8583,6 +8583,10 @@ static const struct tf_test_entry tests_integer[] = {
     CASE(ctz_tests),
     CASE(modinv_tests),
     CASE(inverse_tests),
+#if SECP256K1_CURVE_BITS == 521
+    CASE(modinv_p521_tests),
+    CASE(inverse_p521_known_answers),
+#endif
 };
 
 #include "tests_hash_p521_impl.h"
