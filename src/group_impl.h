@@ -363,14 +363,23 @@ static void secp256k1_ge_clear(secp256k1_ge *r) {
 }
 
 SECP256K1_INLINE static int secp256k1_ge_impl_set_xo_var(secp256k1_ge *r, const secp256k1_fe *x, int odd) {
+#if SECP256K1_CURVE_BITS == 521
+    secp256k1_fe x3;
+#else
     secp256k1_fe x2, x3;
+#endif
     int ret;
 
     r->x = *x;
+#if SECP256K1_CURVE_BITS == 521
+    secp256k1_ge_curve_rhs(&x3, x);
+    r->infinity = 0;
+#else
     secp256k1_fe_sqr(&x2, x);
     secp256k1_fe_mul(&x3, x, &x2);
     r->infinity = 0;
     secp256k1_fe_add_int(&x3, SECP256K1_B);
+#endif
     ret = secp256k1_fe_sqrt(&r->y, &x3);
     secp256k1_fe_normalize_var(&r->y);
     if (secp256k1_fe_is_odd(&r->y) != odd) {
@@ -486,8 +495,12 @@ SECP256K1_INLINE static int secp256k1_ge_impl_is_valid_var(const secp256k1_ge *a
     }
     /* y^2 = x^3 + 7 */
     secp256k1_fe_sqr(&y2, &a->y);
+#if SECP256K1_CURVE_BITS == 521
+    secp256k1_ge_curve_rhs(&x3, &a->x);
+#else
     secp256k1_fe_sqr(&x3, &a->x); secp256k1_fe_mul(&x3, &x3, &a->x);
     secp256k1_fe_add_int(&x3, SECP256K1_B);
+#endif
     return secp256k1_fe_equal(&y2, &x3);
 }
 static int secp256k1_ge_is_valid_var(const secp256k1_ge *a) {
@@ -998,9 +1011,13 @@ static int secp256k1_ge_is_in_correct_subgroup(const secp256k1_ge* ge) {
 SECP256K1_INLINE static int secp256k1_ge_impl_x_on_curve_var(const secp256k1_fe *x) {
     secp256k1_fe c;
 
+#if SECP256K1_CURVE_BITS == 521
+    secp256k1_ge_curve_rhs(&c, x);
+#else
     secp256k1_fe_sqr(&c, x);
     secp256k1_fe_mul(&c, &c, x);
     secp256k1_fe_add_int(&c, SECP256K1_B);
+#endif
     return secp256k1_fe_is_square_var(&c);
 }
 static int secp256k1_ge_x_on_curve_var(const secp256k1_fe *x) {
@@ -1016,6 +1033,21 @@ SECP256K1_INLINE static int secp256k1_ge_impl_x_frac_on_curve_var(const secp256k
      secp256k1_fe r, t;
      VERIFY_CHECK(!secp256k1_fe_normalizes_to_zero_var(xd));
 
+#if SECP256K1_CURVE_BITS == 521
+     /* For secp521r1 the number is (xn/xd)^3 - 3*(xn/xd) + b. Multiplied by xd^4
+      * it is xd*(xn^3 - 3*xn*xd^2 + b*xd^3). */
+     secp256k1_fe_sqr(&t, xd); /* t = xd^2 */
+     secp256k1_fe_negate(&r, &t, 1); /* r = -xd^2 */
+     secp256k1_fe_mul_int(&r, 3); /* r = -3*xd^2 */
+     secp256k1_fe_mul(&t, &t, xd); /* t = xd^3 */
+     secp256k1_fe_mul(&t, &t, &secp256k1_const_b); /* t = b*xd^3 */
+     secp256k1_fe_mul(&r, &r, xn); /* r = -3*xn*xd^2 */
+     secp256k1_fe_add(&t, &r); /* t = -3*xn*xd^2 + b*xd^3 */
+     secp256k1_fe_sqr(&r, xn); /* r = xn^2 */
+     secp256k1_fe_mul(&r, &r, xn); /* r = xn^3 */
+     secp256k1_fe_add(&r, &t); /* r = xn^3 - 3*xn*xd^2 + b*xd^3 */
+     secp256k1_fe_mul(&r, &r, xd); /* r = xd*(xn^3 - 3*xn*xd^2 + b*xd^3) */
+#else
      secp256k1_fe_mul(&r, xd, xn); /* r = xd*xn */
      secp256k1_fe_sqr(&t, xn); /* t = xn^2 */
      secp256k1_fe_mul(&r, &r, &t); /* r = xd*xn^3 */
@@ -1024,6 +1056,7 @@ SECP256K1_INLINE static int secp256k1_ge_impl_x_frac_on_curve_var(const secp256k
      VERIFY_CHECK(SECP256K1_B <= 31);
      secp256k1_fe_mul_int(&t, SECP256K1_B); /* t = 7*xd^4 */
      secp256k1_fe_add(&r, &t); /* r = xd*xn^3 + 7*xd^4 */
+#endif
      return secp256k1_fe_is_square_var(&r);
 }
 
