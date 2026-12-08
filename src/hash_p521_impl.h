@@ -140,6 +140,22 @@ static void secp256k1_sha512_finalize(const secp256k1_hash_ctx *hash_ctx, secp25
     }
 }
 
+static void secp256k1_sha512_finalize66(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, unsigned char *out66) {
+    static const unsigned char suffix[2] = {0x00, 0x01};
+    secp256k1_sha512 second = *hash;
+    unsigned char buf[64];
+
+    secp256k1_sha512_write(hash_ctx, hash, &suffix[0], 1);
+    secp256k1_sha512_finalize(hash_ctx, hash, out66);
+    secp256k1_sha512_write(hash_ctx, &second, &suffix[1], 1);
+    secp256k1_sha512_finalize(hash_ctx, &second, buf);
+    out66[0] &= 0x01;
+    out66[64] = buf[0];
+    out66[65] = buf[1];
+    secp256k1_memclear_explicit(buf, sizeof(buf));
+    secp256k1_sha512_clear(&second);
+}
+
 static void secp256k1_sha512_initialize_tagged(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, const unsigned char *tag, size_t taglen) {
     unsigned char buf[64];
     secp256k1_sha512_initialize(hash);

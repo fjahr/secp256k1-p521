@@ -24,6 +24,18 @@ typedef struct {
 static void secp256k1_sha512_initialize(secp256k1_sha512 *hash);
 static void secp256k1_sha512_write(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, const unsigned char *data, size_t size);
 static void secp256k1_sha512_finalize(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, unsigned char *out64);
+/* Finalizes to 66 bytes, the length of a scalar and of a field element of
+ * secp521r1. With m for everything that was written, the output is
+ * SHA512(m || 0x00) followed by the first two bytes of SHA512(m || 0x01), with
+ * the first 7 bits cleared.
+ *
+ * Read as a number the output is below 2^521. The chance that it is not below
+ * the group order is less than 2^-262, and reduced modulo the group order it
+ * differs from a uniform scalar by less than 2^-262, so it can become a secret
+ * nonce. A SHA-512 digest alone cannot: it would leave the top 9 bits of every
+ * nonce at zero, and a lattice attack recovers the key from enough signatures
+ * with such nonces. */
+static void secp256k1_sha512_finalize66(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, unsigned char *out66);
 /* Initializes a sha512 struct and writes the 128 byte string
  * SHA512(tag)||SHA512(tag) into it. */
 static void secp256k1_sha512_initialize_tagged(const secp256k1_hash_ctx *hash_ctx, secp256k1_sha512 *hash, const unsigned char *tag, size_t taglen);
