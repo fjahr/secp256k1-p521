@@ -173,7 +173,11 @@ static void test_result_basepoint(void) {
 }
 
 static void test_ecdh_wycheproof(void) {
+#if SECP256K1_CURVE_BITS == 521
+#include "../../wycheproof/ecdh_secp521r1_test.h"
+#else
 #include "../../wycheproof/ecdh_secp256k1_test.h"
+#endif
     int t;
     for (t = 0; t < SECP256K1_ECDH_WYCHEPROOF_NUMBER_TESTVECTORS; t++) {
         int parsed_ok;
@@ -181,7 +185,7 @@ static void test_ecdh_wycheproof(void) {
         const unsigned char *pk;
         const unsigned char *sk;
         const unsigned char *expected_shared_secret;
-        unsigned char output_ecdh[65] = { 0 };
+        unsigned char output_ecdh[2 * SECP256K1_FE_BYTES + 1] = { 0 };
 
         int expected_result;
 
@@ -196,7 +200,7 @@ static void test_ecdh_wycheproof(void) {
         }
 
         sk = &wycheproof_ecdh_private_keys[testvectors[t].sk_offset];
-        CHECK(testvectors[t].sk_len == 32);
+        CHECK(testvectors[t].sk_len == SECP256K1_SCALAR_BYTES);
 
         CHECK(secp256k1_ecdh(CTX, output_ecdh, &point, sk, ecdh_hash_function_test_xpassthru, NULL) == 1);
         expected_shared_secret = &wycheproof_ecdh_shared_secrets[testvectors[t].shared_offset];
