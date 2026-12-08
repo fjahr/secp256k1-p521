@@ -394,6 +394,7 @@ EXTRA_DIST += tools/tests_wycheproof_generate_ecdsa.py
 EXTRA_DIST += tools/tests_wycheproof_generate_ecdh.py
 EXTRA_DIST += tools/tests_silentpayments_generate.py
 EXTRA_DIST += tools/compare-object-code.sh
+EXTRA_DIST += tools/tests_silentpayments_p521_generate.py
 EXTRA_DIST += tools/tests_arith_generate.py
 EXTRA_DIST += tools/symbols_p521_generate.py
 EXTRA_DIST += tools/tests_vectors_p521_generate.py
