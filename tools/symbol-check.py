@@ -50,6 +50,9 @@ def grep_expected_symbols() -> list[str]:
 def check_symbols(library, expected_exports) -> None:
     """Check that the library exports only the expected symbols."""
     actual_exports = get_exported_exports(library)
+    # The 521-bit build exports every symbol with the suffix _p521, see include/secp256k1_p521.h.
+    if any(name.endswith("_p521") for name in actual_exports):
+        expected_exports = [name + "_p521" for name in expected_exports]
     unexpected_exports = set(actual_exports) - set(expected_exports)
     if unexpected_exports != set():
         raise UnexpectedExport(f"Unexpected exported symbols: {unexpected_exports}")

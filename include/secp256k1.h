@@ -47,6 +47,17 @@ extern "C" {
 # error "SECP256K1_CURVE_BITS must be 256 or 521"
 #endif
 
+/* A program has to be compiled with the same SECP256K1_CURVE_BITS as the
+ * library, because the sizes of the types in this API follow from it. The
+ * 521-bit build gives every function and object of the API another symbol
+ * name, so that code compiled for one curve does not link with a library
+ * built for the other. Nothing defines the macro for a program. Every file
+ * of it that includes a header of the library has to define it.
+ */
+#if SECP256K1_CURVE_BITS == 521
+# include "secp256k1_p521.h"
+#endif
+
 /** Unless explicitly stated all pointer arguments must not be NULL.
  *
  * The following rules specify the order of arguments in API calls:
