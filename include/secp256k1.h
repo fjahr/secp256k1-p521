@@ -8,6 +8,36 @@ extern "C" {
 #include <stddef.h>
 #include <stdint.h>
 
+/** The size in bits of the curve that the library is built for. 256 is
+ *  secp256k1. 521 is secp521r1. This macro must have the value that the
+ *  library was built with.
+ *
+ *  The documentation of the API gives the sizes of keys, hashes and signatures
+ *  for secp256k1. For secp521r1 every such size grows with the curve. A field
+ *  element or a scalar takes 66 bytes there, so 32 bytes become 66, 33 become
+ *  67, 64 become 132 and 65 become 133. The same holds for the digits in names
+ *  such as msghash32. The opaque types have the sizes that their definitions
+ *  give.
+ *
+ *  A value of 66 bytes is a big endian number of 528 bits. Secret keys,
+ *  coordinates and the two numbers of a signature are below 2^521, so their
+ *  first 7 bits are zero. A message hash has 66 bytes as well and is reduced
+ *  modulo the group order. A SHA512 digest becomes such a value with two zero
+ *  bytes in front of it.
+ *
+ *  These sizes stay as documented: the seed of secp256k1_context_randomize,
+ *  the extra data of the default nonce function, the blocks that a
+ *  secp256k1_sha256_compression_function gets and the output of
+ *  secp256k1_tagged_sha256. The headers of the modules name the sizes that
+ *  stay in them.
+ */
+#ifndef SECP256K1_CURVE_BITS
+# define SECP256K1_CURVE_BITS 256
+#endif
+#if SECP256K1_CURVE_BITS != 256 && SECP256K1_CURVE_BITS != 521
+# error "SECP256K1_CURVE_BITS must be 256 or 521"
+#endif
+
 /** Unless explicitly stated all pointer arguments must not be NULL.
  *
  * The following rules specify the order of arguments in API calls:
@@ -60,7 +90,7 @@ typedef struct secp256k1_context_struct secp256k1_context;
  *  compare keys, use secp256k1_ec_pubkey_cmp.
  */
 typedef struct secp256k1_pubkey {
-    unsigned char data[64];
+    unsigned char data[2 * ((SECP256K1_CURVE_BITS + 7) / 8)];
 } secp256k1_pubkey;
 
 /** Opaque data structure that holds a parsed ECDSA signature.
@@ -73,7 +103,7 @@ typedef struct secp256k1_pubkey {
  *  secp256k1_ecdsa_signature_parse_* functions.
  */
 typedef struct secp256k1_ecdsa_signature {
-    unsigned char data[64];
+    unsigned char data[2 * ((SECP256K1_CURVE_BITS + 7) / 8)];
 } secp256k1_ecdsa_signature;
 
 /** A pointer to a function to deterministically generate a nonce.
