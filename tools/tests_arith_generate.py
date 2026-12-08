@@ -19,6 +19,16 @@ CURVES = {
         "n": 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141,
         "lambda": 0x5363AD4CC05C30E0A5261C028812645A122E22EA20816678DF02967C1B23BD72,
     },
+    # secp521r1 has no endomorphism, so there is no lambda. Its field uses limbs
+    # of 53 bits.
+    521: {
+        "p": 2**521 - 1,
+        "n": int("01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+                 "FFFA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E9138"
+                 "6409", 16),
+        "lambda": None,
+        "limb_bits": (53, 62, 64),
+    },
 }
 
 # Limb widths used by the C implementations. Values next to multiples of these
@@ -44,17 +54,26 @@ class Rng:
         return self.bits(bound.bit_length() + 64) % bound
 
 
-def edge_values(bits, modulus):
-    """Values that are likely to hit carries, reductions and limb boundaries."""
-    full = 2**bits - 1
+def width(bits):
+    """The number of bits in the byte encoding of a value of this size."""
+    return 8 * ((bits + 7) // 8)
+
+
+def edge_values(bits, modulus, limb_bits=LIMB_BITS):
+    """Values that are likely to hit carries, reductions and limb boundaries.
+
+    The inputs are byte strings, so they range over all values of width(bits)
+    bits. This is more than bits for secp521r1.
+    """
+    full = 2**width(bits) - 1
     vals = [0, 1, 2, 3, modulus - 2, modulus - 1, modulus, modulus + 1, full, full - 1,
             modulus // 2, modulus // 2 + 1, modulus // 3, full - modulus, full - modulus + 1]
-    for w in LIMB_BITS:
+    for w in limb_bits:
         for i in range(1, bits // w + 1):
             if i * w < bits:
                 vals += [2**(i * w) - 1, 2**(i * w)]
     # Alternating all-ones and all-zeros limbs, in both phases.
-    for w in (52, 64):
+    for w in (limb_bits[0], 64):
         for phase in (0, 1):
             v = 0
             for i in range(bits // w + 1):
@@ -63,20 +82,27 @@ def edge_values(bits, modulus):
             vals.append(v & full)
     # The modulus with single bits cleared or set near the top and bottom.
     vals += [modulus - 2**(bits - 1), modulus - 2**64, modulus ^ 2**(bits // 2)]
+    if width(bits) > bits:
+        # The bits above the size of the modulus, alone and with the modulus.
+        vals += [2**bits, 2**bits + 1, 2**(bits + 1), 2**(width(bits) - 1), 2**(width(bits) - 1) + modulus - 1]
     # Remove duplicates, keep the order.
     return list(dict.fromkeys(v for v in vals if 0 <= v <= full))
 
 
 def pairs(edges, rng, bits, nrandom):
-    """Pairs of inputs: edge with edge, edge with random, random with random."""
-    full = 2**bits - 1
+    """Pairs of inputs: edge with edge, edge with random, random with random.
+
+    Where the byte encoding is wider than the modulus, every second random
+    value uses all of its bits.
+    """
+    full = 2**width(bits) - 1
     out = []
     critical = edges[:2] + edges[5:9]
     out += [(a, b) for a in critical for b in critical]
     for i, a in enumerate(edges):
-        out.append((a, edges[(7 * i + 3) % len(edges)] if i % 2 else rng.bits(bits)))
-    for _ in range(nrandom):
-        out.append((rng.bits(bits), rng.bits(bits)))
+        out.append((a, edges[(7 * i + 3) % len(edges)] if i % 2 else rng.bits(bits if i % 4 else width(bits))))
+    for i in range(nrandom):
+        out.append((rng.bits(bits if i % 2 else width(bits)), rng.bits(bits)))
     assert all(0 <= a <= full and 0 <= b <= full for a, b in out)
     return list(dict.fromkeys(out))
 
@@ -179,7 +205,9 @@ def scalar_vector(bits, n, split, a, b, i):
     am, bm = a % n, b % n
     shifts = (bits, bits + 1, bits + 63, bits + 64, bits + 65, bits + bits // 2, 2 * bits - 1, 2 * bits)
     shift = shifts[i % len(shifts)]
-    r1, r2 = split(am)
+    # A curve without the endomorphism has no lambda split. Its vectors hold zeros.
+    r1, r2 = split(am) if split else (0, 0)
+    half = (bits + 1) // 2
     return [
         ("a", a), ("b", b),
         ("a_overflow", int(a >= n)),
@@ -191,7 +219,7 @@ def scalar_vector(bits, n, split, a, b, i):
         ("inv", pow(am, n - 2, n)),
         ("half", am * ((n + 1) // 2) % n),
         ("is_high", int(am > n // 2)),
-        ("split_lo", am % 2**(bits // 2)), ("split_hi", am >> (bits // 2)),
+        ("split_lo", am % 2**half), ("split_hi", am >> half),
         ("lambda_r1", r1), ("lambda_r2", r2),
         ("shift", shift), ("mul_shift", mul_shift(am, bm, shift)),
     ]
@@ -219,21 +247,24 @@ def main():
         sys.exit("Usage: %s <%s>" % (sys.argv[0], "|".join(map(str, CURVES))))
     bits = int(sys.argv[1])
     p, n, lam = (CURVES[bits][k] for k in ("p", "n", "lambda"))
-    assert p % 4 == 3
-    split = Split(bits, p, n, lam)
+    limb_bits = CURVES[bits].get("limb_bits", LIMB_BITS)
+    assert p % 4 == 3 and p.bit_length() == bits and n.bit_length() == bits
+    split = Split(bits, p, n, lam) if lam else None
 
     fe_rng = Rng("secp256k1/arith/fe/%d" % bits)
-    fe_pairs = pairs(edge_values(bits, p), fe_rng, bits, 24)
+    fe_pairs = pairs(edge_values(bits, p, limb_bits), fe_rng, bits, 24)
     sc_rng = Rng("secp256k1/arith/scalar/%d" % bits)
-    sc_edges = edge_values(bits, n) + [lam, n - lam] + rounding_edges(split)
+    sc_edges = edge_values(bits, n, limb_bits)
+    if split:
+        sc_edges += [lam, n - lam] + rounding_edges(split)
     sc_pairs = pairs(list(dict.fromkeys(sc_edges)), sc_rng, bits, 24)
 
     print("/* Note: this file was autogenerated using tools/tests_arith_generate.py. Do not edit. */")
     print("")
-    emit("arith_fe_vector", [fe_vector(p, a, b, i) for i, (a, b) in enumerate(fe_pairs)], bits // 8)
+    emit("arith_fe_vector", [fe_vector(p, a, b, i) for i, (a, b) in enumerate(fe_pairs)], width(bits) // 8)
     print("")
     emit("arith_scalar_vector",
-         [scalar_vector(bits, n, split, a, b, i) for i, (a, b) in enumerate(sc_pairs)], bits // 8)
+         [scalar_vector(bits, n, split, a, b, i) for i, (a, b) in enumerate(sc_pairs)], width(bits) // 8)
 
 
 if __name__ == "__main__":
