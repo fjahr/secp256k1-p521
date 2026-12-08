@@ -108,7 +108,10 @@ static void secp256k1_ecmult_const_odd_multiples_table_globalz(secp256k1_ge *pre
 #if SECP256K1_CURVE_BITS == 521
 /* For secp521r1 the scalar is not split and K is 2^ECMULT_CONST_BITS - 1 modulo the group order.
  * See secp256k1_ecmult_const_gej below. */
-#  if ECMULT_CONST_BITS == 525
+#  if defined(EXHAUSTIVE_TEST_ORDER)
+/* In exhaustive test mode an expression computes it at compile time. */
+static const secp256k1_scalar secp256k1_ecmult_const_K = (SECP256K1_SCALAR_CONST17(1U << (ECMULT_CONST_BITS - 512), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + EXHAUSTIVE_TEST_ORDER - 1U) % EXHAUSTIVE_TEST_ORDER;
+#  elif ECMULT_CONST_BITS == 525
 /* For GROUP_SIZE = 5. */
 static const secp256k1_scalar secp256k1_ecmult_const_K = SECP256K1_SCALAR_CONST17(
     0x00000000ul,

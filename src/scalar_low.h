@@ -21,4 +21,9 @@ typedef uint32_t secp256k1_scalar;
 /* Evaluates to the provided 256-bit constant reduced modulo order. */
 #define SECP256K1_SCALAR_CONST(d7, d6, d5, d4, d3, d2, d1, d0) SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER((d7), (d6)), (d5)), (d4)), (d3)), (d2)), (d1)), (d0))
 
+#if SECP256K1_CURVE_BITS == 521
+/* The same for a constant of 17 words, which is the form of a secp521r1 scalar. */
+#define SECP256K1_SCALAR_CONST17(d16, d15, d14, d13, d12, d11, d10, d9, d8, d7, d6, d5, d4, d3, d2, d1, d0) SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER(SCALAR_HORNER((d16), (d15)), (d14)), (d13)), (d12)), (d11)), (d10)), (d9)), (d8)), (d7)), (d6)), (d5)), (d4)), (d3)), (d2)), (d1)), (d0))
+#endif
+
 #endif /* SECP256K1_SCALAR_REPR_H */

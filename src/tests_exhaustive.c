@@ -67,6 +67,7 @@ static int secp256k1_nonce_function_smallint(unsigned char *nonce32, const unsig
     return 1;
 }
 
+#if SECP256K1_CURVE_BITS != 521
 static void test_exhaustive_endomorphism(const secp256k1_ge *group) {
     int i;
     for (i = 0; i < EXHAUSTIVE_TEST_ORDER; i++) {
@@ -75,6 +76,7 @@ static void test_exhaustive_endomorphism(const secp256k1_ge *group) {
         CHECK(secp256k1_ge_eq_var(&group[i * EXHAUSTIVE_TEST_LAMBDA % EXHAUSTIVE_TEST_ORDER], &res));
     }
 }
+#endif
 
 static void test_exhaustive_addition(const secp256k1_ge *group, const secp256k1_gej *groupj) {
     int i, j;
@@ -437,7 +439,9 @@ int main(int argc, char** argv) {
         }
 
         /* Run the tests */
+#if SECP256K1_CURVE_BITS != 521
         test_exhaustive_endomorphism(group);
+#endif
         test_exhaustive_addition(group, groupj);
         test_exhaustive_ecmult(group, groupj);
         test_exhaustive_ecmult_multi(ctx, group);
