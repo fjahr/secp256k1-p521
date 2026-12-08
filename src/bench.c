@@ -120,6 +120,10 @@ static void bench_sign_setup(void* arg) {
     for (i = 0; i < SECP256K1_SCALAR_BYTES; i++) {
         data->key[i] = i + 65;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key is a number below the group order, whose first byte is 1. */
+    data->key[0] = 1;
+#endif
 }
 
 static void bench_sign_run(void* arg, int iters) {
@@ -137,6 +141,10 @@ static void bench_sign_run(void* arg, int iters) {
             data->msg[j] = sig[j];
             data->key[j] = sig[j + SECP256K1_SCALAR_BYTES];
         }
+#if SECP256K1_CURVE_BITS == 521
+        /* Keep the next key below 2^521. */
+        data->key[0] &= 1;
+#endif
     }
 }
 
@@ -147,6 +155,10 @@ static void bench_keygen_setup(void* arg) {
     for (i = 0; i < SECP256K1_SCALAR_BYTES; i++) {
         data->key[i] = i + 65;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key is a number below the group order, whose first byte is 1. */
+    data->key[0] = 1;
+#endif
 }
 
 static void bench_keygen_run(void *arg, int iters) {
@@ -273,6 +285,10 @@ int main(int argc, char** argv) {
     for (i = 0; i < SECP256K1_SCALAR_BYTES; i++) {
         data.key[i] = 33 + i;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key is a number below the group order, whose first byte is 1. */
+    data.key[0] = 1;
+#endif
     data.siglen = 2 * SECP256K1_SCALAR_BYTES + 8;
     CHECK(secp256k1_ecdsa_sign(data.ctx, &sig, data.msg, data.key, NULL, NULL));
     CHECK(secp256k1_ecdsa_signature_serialize_der(data.ctx, data.sig, &data.siglen, &sig));

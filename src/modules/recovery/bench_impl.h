@@ -46,6 +46,13 @@ static void bench_recover_setup(void* arg) {
     for (i = 0; i < 2 * SECP256K1_SCALAR_BYTES; i++) {
         data->sig[i] = 65 + i;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* The numbers above are not below the group order. Here r is 2^520, which
+     * is the X coordinate of a point, and s starts with the byte 1. */
+    memset(data->sig, 0, SECP256K1_SCALAR_BYTES);
+    data->sig[0] = 1;
+    data->sig[SECP256K1_SCALAR_BYTES] = 1;
+#endif
 }
 
 static void run_recovery_bench(int iters, int argc, char** argv) {

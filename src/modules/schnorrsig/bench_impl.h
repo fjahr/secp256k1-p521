@@ -70,6 +70,12 @@ static void run_schnorrsig_bench(int iters, int argc, char** argv) {
         msg[3] = sk[3] = i >> 24;
         memset(&msg[4], 'm', MSGLEN - 4);
         memset(&sk[4], 's', SECP256K1_SCALAR_BYTES - 4);
+#if SECP256K1_CURVE_BITS == 521
+        /* A secret key is a number below the group order, whose first byte is
+         * 1. The lowest byte of the counter moves to the end of the key. */
+        sk[SECP256K1_SCALAR_BYTES - 1] = sk[0];
+        sk[0] = 0;
+#endif
 
         data.keypairs[i] = keypair;
         data.pk[i] = pk_char;
