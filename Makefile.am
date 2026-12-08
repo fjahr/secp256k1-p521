@@ -323,6 +323,7 @@ endif
 
 if ENABLE_MODULE_ECDH
 TESTVECTORS += src/wycheproof/ecdh_secp256k1_test.h
+TESTVECTORS += src/wycheproof/ecdh_secp521r1_test.h
 endif
 
 src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.h:
@@ -332,6 +333,10 @@ src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.h:
 src/wycheproof/ecdh_secp256k1_test.h:
 	mkdir -p $(@D)
 	python3 $(top_srcdir)/tools/tests_wycheproof_generate_ecdh.py $(top_srcdir)/src/wycheproof/ecdh_secp256k1_test.json > $@
+
+src/wycheproof/ecdh_secp521r1_test.h:
+	mkdir -p $(@D)
+	python3 $(top_srcdir)/tools/tests_wycheproof_generate_ecdh.py $(top_srcdir)/src/wycheproof/ecdh_secp521r1_test.json > $@
 
 src/modules/silentpayments/vectors.h:
 	mkdir -p $(@D)
