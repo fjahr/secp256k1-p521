@@ -18,12 +18,16 @@ def should_skip_flags(test_vector_flags):
     flags_to_skip = {"InvalidAsn", "WrongCurve"}
     return any(flag in test_vector_flags for flag in flags_to_skip)
 
-def should_skip_tcid(test_vector_tcid):
+def should_skip_tcid(curve, test_vector_tcid):
     # We skip some test case IDs that have a public key whose custom ASN.1 representation explicitly
     # encodes some curve parameters that are invalid. libsecp256k1 never parses this part so we do
     # not care testing those. See https://github.com/bitcoin-core/secp256k1/pull/1492#discussion_r1572491546
-    tcids_to_skip = [496, 497, 502, 503, 504, 505, 507]
-    return test_vector_tcid in tcids_to_skip
+    # For secp521r1 these are the vectors that are invalid because of such parameters alone.
+    tcids_to_skip = {
+        "secp256k1": [496, 497, 502, 503, 504, 505, 507],
+        "secp521r1": [653, 654, 659, 660, 662, 664],
+    }
+    return test_vector_tcid in tcids_to_skip[curve]
 
 # Rudimentary ASN.1 DER public key parser.
 # This should not be used for anything other than parsing Wycheproof test vectors.
@@ -55,12 +59,14 @@ def parse_public_key(pk):
     der_pub_key = parse_der_pk(unhexlify(pk))   # Convert back to str and strip off the `0x`
     return hexlify(der_pub_key).decode()[2:]
 
-def normalize_private_key(sk):
-    # Ensure the private key is at most 64 characters long, retaining the last 64 if longer.
+def normalize_private_key(curve, sk):
+    # Ensure the private key has the size of the curve in characters (64 for secp256k1), retaining
+    # the last ones if longer.
     # In the wycheproof test vectors, some private keys have leading zeroes
-    normalized = sk[-64:].zfill(64)
-    if len(normalized) != 64:
-        raise ValueError("private key must be exactly 64 characters long.")
+    size = {"secp256k1": 64, "secp521r1": 132}[curve]
+    normalized = sk[-size:].zfill(size)
+    if len(normalized) != size:
+        raise ValueError("private key must be exactly %d characters long." % size)
     return normalized
 
 def normalize_expected_result(er):
@@ -83,13 +89,14 @@ cache_public_keys = {}
 
 for group in doc['testGroups']:
     assert group["type"] == "EcdhTest"
-    assert group["curve"] == "secp256k1"
+    curve = group["curve"]
+    assert curve in ("secp256k1", "secp521r1")
     for test_vector in group['tests']:
-        if should_skip_flags(test_vector['flags']) or should_skip_tcid(test_vector['tcId']):
+        if should_skip_flags(test_vector['flags']) or should_skip_tcid(curve, test_vector['tcId']):
             continue
 
         public_key = parse_public_key(test_vector['public'])
-        private_key = normalize_private_key(test_vector['private'])
+        private_key = normalize_private_key(curve, test_vector['private'])
         expected_result = normalize_expected_result(test_vector['result'])
 
         # // 2 to convert hex to byte length
