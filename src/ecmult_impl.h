@@ -35,7 +35,13 @@
 /* The length in bits of each half of a split scalar, which is 128 for secp256k1. */
 #define WNAF_BITS ((SECP256K1_CURVE_BITS + 1) / 2)
 /* The length in bits of a scalar that multiplies a point other than G, after it has been split. */
+#if SECP256K1_CURVE_BITS == 521
+/* secp521r1 has no endomorphism, so the scalar is not split. It is negated if that makes it
+ * shorter, which leaves at most 520 bits. */
+#define WNAF_A_BITS (SECP256K1_CURVE_BITS - 1)
+#else
 #define WNAF_A_BITS WNAF_BITS
+#endif
 #define WNAF_SIZE_BITS(bits, w) CEIL_DIV(bits, w)
 #define WNAF_SIZE(w) WNAF_SIZE_BITS(WNAF_A_BITS, w)
 
@@ -264,8 +270,14 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
         if (secp256k1_scalar_is_zero(&na[np]) || secp256k1_gej_is_infinity(&a[np])) {
             continue;
         }
+#if SECP256K1_CURVE_BITS == 521
+        /* Without an endomorphism there is no split. na_lam is zero and has no wnaf digits. */
+        na_1 = na[np];
+        secp256k1_scalar_set_int(&na_lam, 0);
+#else
         /* split na into na_1 and na_lam (where na = na_1 + na_lam*lambda, and na_1 and na_lam are ~128 bit) */
         secp256k1_scalar_split_lambda(&na_1, &na_lam, &na[np]);
+#endif
 
         /* build wnaf representation for na_1 and na_lam. */
         state->ps[no].bits_na_1   = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na_1,   WNAF_A_BITS + 1, &na_1,   WINDOW_A);
@@ -304,12 +316,30 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
         secp256k1_ge_table_set_globalz(ECMULT_TABLE_SIZE(WINDOW_A) * no, state->pre_a, state->aux);
     }
 
+#if SECP256K1_CURVE_BITS == 521
+    /* The table holds points of the isomorphic curve y^2 = x^3 - 3*Z^4*x + b*Z^6. Additions are the
+     * same on it, but the doubling of secp521r1 has a = -3 built in and would be wrong there. So the
+     * table is moved to the curve itself, at the cost of one inversion, and Z becomes 1. */
+    if (no) {
+        secp256k1_fe zi, zi2, zi3;
+        size_t j;
+        secp256k1_fe_inv_var(&zi, &Z);
+        secp256k1_fe_sqr(&zi2, &zi);
+        secp256k1_fe_mul(&zi3, &zi2, &zi);
+        for (j = 0; j < ECMULT_TABLE_SIZE(WINDOW_A) * no; j++) {
+            secp256k1_fe_mul(&state->pre_a[j].x, &state->pre_a[j].x, &zi2);
+            secp256k1_fe_mul(&state->pre_a[j].y, &state->pre_a[j].y, &zi3);
+        }
+        secp256k1_fe_set_int(&Z, 1);
+    }
+#else
     for (np = 0; np < no; ++np) {
         size_t j;
         for (j = 0; j < ECMULT_TABLE_SIZE(WINDOW_A); j++) {
             secp256k1_fe_mul(&state->aux[np * ECMULT_TABLE_SIZE(WINDOW_A) + j], &state->pre_a[np * ECMULT_TABLE_SIZE(WINDOW_A) + j].x, &secp256k1_const_beta);
         }
     }
+#endif
 
     if (ng) {
         /* split ng into ng_1 and ng_128 (where gn = gn_1 + gn_128*2^128, and gn_1 and gn_128 are ~128 bit) */
@@ -636,6 +666,19 @@ static size_t secp256k1_pippenger_bucket_window_inv(int bucket_window) {
 }
 
 
+#if SECP256K1_CURVE_BITS == 521
+/* secp521r1 has no endomorphism. The scalar is not split. The second scalar is zero, which
+ * secp256k1_ecmult_pippenger_wnaf skips, and the first one is made at most half the group order. */
+SECP256K1_INLINE static void secp256k1_ecmult_endo_split(secp256k1_scalar *s1, secp256k1_scalar *s2, secp256k1_ge *p1, secp256k1_ge *p2) {
+    secp256k1_scalar_set_int(s2, 0);
+    *p2 = *p1;
+
+    if (secp256k1_scalar_is_high(s1)) {
+        secp256k1_scalar_negate(s1, s1);
+        secp256k1_ge_neg(p1, p1);
+    }
+}
+#else
 SECP256K1_INLINE static void secp256k1_ecmult_endo_split(secp256k1_scalar *s1, secp256k1_scalar *s2, secp256k1_ge *p1, secp256k1_ge *p2) {
     secp256k1_scalar tmp = *s1;
     secp256k1_scalar_split_lambda(s1, s2, &tmp);
@@ -650,6 +693,7 @@ SECP256K1_INLINE static void secp256k1_ecmult_endo_split(secp256k1_scalar *s1, s
         secp256k1_ge_neg(p2, p2);
     }
 }
+#endif
 
 /**
  * Returns the scratch size required for a given number of points (excluding
