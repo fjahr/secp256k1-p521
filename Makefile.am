@@ -77,6 +77,7 @@ noinst_HEADERS += src/hash.h
 noinst_HEADERS += src/hash_impl.h
 noinst_HEADERS += src/hash_p521.h
 noinst_HEADERS += src/hash_p521_impl.h
+noinst_HEADERS += src/tests_hash_p521_impl.h
 noinst_HEADERS += src/field.h
 noinst_HEADERS += src/field_impl.h
 noinst_HEADERS += src/bench.h
