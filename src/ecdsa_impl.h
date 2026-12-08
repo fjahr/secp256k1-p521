@@ -15,6 +15,24 @@
 #include "ecmult_gen.h"
 #include "ecdsa.h"
 
+#if SECP256K1_CURVE_BITS == 521
+/** Group order of secp521r1 and the difference between its field prime and
+ *  its group order, as printed by sage/gen_secp521r1_constants.sage. */
+static const secp256k1_fe secp256k1_ecdsa_const_order_as_fe = SECP256K1_FE_CONST17(
+    0x000001FFUL,
+    0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL,
+    0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFFFFFAUL,
+    0x51868783UL, 0xBF2F966BUL, 0x7FCC0148UL, 0xF709A5D0UL,
+    0x3BB5C9B8UL, 0x899C47AEUL, 0xBB6FB71EUL, 0x91386409UL
+);
+static const secp256k1_fe secp256k1_ecdsa_const_p_minus_order = SECP256K1_FE_CONST17(
+    0x00000000UL,
+    0x00000000UL, 0x00000000UL, 0x00000000UL, 0x00000000UL,
+    0x00000000UL, 0x00000000UL, 0x00000000UL, 0x00000005UL,
+    0xAE79787CUL, 0x40D06994UL, 0x8033FEB7UL, 0x08F65A2FUL,
+    0xC44A3647UL, 0x7663B851UL, 0x449048E1UL, 0x6EC79BF6UL
+);
+#else
 /** Group order for secp256k1 defined as 'n' in "Standards for Efficient Cryptography" (SEC2) 2.7.1
  *  $ sage -c 'load("secp256k1_params.sage"); print(hex(N))'
  *  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
@@ -32,6 +50,7 @@ static const secp256k1_fe secp256k1_ecdsa_const_order_as_fe = SECP256K1_FE_CONST
 static const secp256k1_fe secp256k1_ecdsa_const_p_minus_order = SECP256K1_FE_CONST(
     0, 0, 0, 1, 0x45512319UL, 0x50B75FC4UL, 0x402DA172UL, 0x2FC9BAEEUL
 );
+#endif
 
 static int secp256k1_der_read_len(size_t *len, const unsigned char **sigp, const unsigned char *sigend) {
     size_t lenleft;

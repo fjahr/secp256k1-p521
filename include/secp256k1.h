@@ -15,9 +15,9 @@ extern "C" {
  *  The documentation of the API gives the sizes of keys, hashes and signatures
  *  for secp256k1. For secp521r1 every such size grows with the curve. A field
  *  element or a scalar takes 66 bytes there, so 32 bytes become 66, 33 become
- *  67, 64 become 132 and 65 become 133. The same holds for the digits in names
- *  such as msghash32. The opaque types have the sizes that their definitions
- *  give.
+ *  67, 64 become 132, 65 become 133 and the 66 bytes of two compressed points
+ *  become 134. The same holds for the digits in names such as msghash32. The
+ *  opaque types have the sizes that their definitions give.
  *
  *  A value of 66 bytes is a big endian number of 528 bits. Secret keys,
  *  coordinates and the two numbers of a signature are below 2^521, so their
@@ -26,10 +26,19 @@ extern "C" {
  *  bytes in front of it.
  *
  *  These sizes stay as documented: the seed of secp256k1_context_randomize,
- *  the extra data of the default nonce function, the blocks that a
+ *  the extra data of the default ECDSA nonce function, the blocks that a
  *  secp256k1_sha256_compression_function gets and the output of
  *  secp256k1_tagged_sha256. The headers of the modules name the sizes that
  *  stay in them.
+ *
+ *  secp521r1 uses SHA512 for nonces and for the tagged hashes inside the
+ *  signature schemes of the modules, where the documentation names SHA256.
+ *  A hash that becomes a scalar there has 66 bytes, which are the digest of
+ *  the input with a zero byte added and two bytes of its digest with a one
+ *  byte added. Its first 7 bits are cleared, so that it is a number below
+ *  2^521. secp256k1_context_set_sha256_compression does not replace SHA512.
+ *  Numbers that follow from the curve, such as half of the group order or a
+ *  probability of 2^-128, are those of secp256k1.
  */
 #ifndef SECP256K1_CURVE_BITS
 # define SECP256K1_CURVE_BITS 256

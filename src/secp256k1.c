@@ -42,10 +42,6 @@
 # error "secp256k1.h processed without SECP256K1_BUILD defined while building secp256k1.c"
 #endif
 
-#if SECP256K1_CURVE_BITS != 256
-# error "The library is not implemented for this curve yet"
-#endif
-
 #define ARG_CHECK(cond) do { \
     if (EXPECT(!(cond), 0)) { \
         secp256k1_callback_call(&ctx->illegal_callback, #cond); \
@@ -257,7 +253,14 @@ static SECP256K1_INLINE void secp256k1_declassify(const secp256k1_context* ctx, 
 
 static int secp256k1_pubkey_load(const secp256k1_context* ctx, secp256k1_ge* ge, const secp256k1_pubkey* pubkey) {
     secp256k1_ge_from_bytes(ge, pubkey->data);
+#if SECP256K1_CURVE_BITS == 521
+    /* secp521r1 has a point with x = 0, which secp256k1 does not. A point with
+     * y = 0 would have order 2, and the group order is odd. So y tells a public
+     * key from an object that was set to zero. */
+    ARG_CHECK(!secp256k1_fe_is_zero(&ge->y));
+#else
     ARG_CHECK(!secp256k1_fe_is_zero(&ge->x));
+#endif
     return 1;
 }
 
@@ -536,6 +539,15 @@ static int nonce_function_rfc6979_impl(const secp256k1_hash_ctx *hash_ctx, unsig
        secp256k1_rfc6979_hmac_curvehash_generate(hash_ctx, &rng, nonce32, SECP256K1_SCALAR_BYTES);
        if (i == counter) break;
    }
+#if SECP256K1_CURVE_BITS == 521
+   /* The generator gave 528 bits and the group order has 521. RFC 6979 takes
+    * the first 521 of them (bits2int in 2.3.2), which is a shift to the right
+    * by 7 bits. Without it nearly every candidate would be above the order. */
+   for (i = SECP256K1_SCALAR_BYTES - 1; i > 0; i--) {
+       nonce32[i] = ((nonce32[i] >> 7) | (nonce32[i - 1] << 1)) & 0xFF;
+   }
+   nonce32[0] >>= 7;
+#endif
    secp256k1_rfc6979_hmac_curvehash_finalize(&rng);
 
    secp256k1_memclear_explicit(keydata, sizeof(keydata));
