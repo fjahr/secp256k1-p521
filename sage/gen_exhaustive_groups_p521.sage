@@ -1,0 +1,135 @@
+import sys
+
+load("secp521r1_params.sage")
+
+# Finds the groups for the exhaustive tests of secp521r1 and prints their
+# constants for src/group_p521_impl.h.
+#
+# The tests need a group of small prime order on a curve over the field of
+# secp521r1 with a = -3, because the group law has both built in. Only b is
+# free. Almost every b gives another number of points, and counting the points
+# of one curve takes minutes. So by default this script does not search. It
+# counts the points of the curves in CURVES, which a search found, checks them
+# and prints the constants.
+#
+# With the argument "search" it repeats the search, which counts the points of
+# 167 curves. The second argument is the number of processes to use,
+# 1 by default. A third argument is the b to go on from after an interrupted
+# search, which then keeps the orders that CURVES already has.
+#
+# The search goes through b = 1, 2, 3, ... and looks at two curves for each b.
+# -1 is not a square in this field, so y^2 = x^3 - 3*x - b is the quadratic
+# twist of y^2 = x^3 - 3*x + b and one point count gives both orders. For each
+# order in ORDERS it takes the first curve whose number of points is a multiple
+# of that order, with +b before -b.
+
+# The group orders that src/ecmult_gen.h, src/ecmult_const_impl.h and
+# src/precomputed_ecmult.h have settings for.
+ORDERS = [7, 13, 199]
+
+# The result of the search: for each order the b of its curve.
+CURVES = {7: -4, 13: 1, 199: 168}
+
+assert not F(-1).is_square()
+
+# The point counts of some curves need more memory than PARI takes by default.
+pari.allocatemem(sizemax=2**34, silent=True)
+
+def curve_order(b):
+    """The numbers of points of y^2 = x^3 - 3*x + b and of its twist."""
+    n = EllipticCurve(F, [-3, b]).order()
+    return n, 2 * (P + 1) - n
+
+def search(processes, b):
+    @parallel(ncpus=processes)
+    def count(b):
+        return curve_order(b)
+
+    found = dict(CURVES) if b > 1 else {}
+    while len(found) < len(ORDERS):
+        # y^2 = x^3 - 3*x + b is singular for b = 2 and b = -2.
+        batch = [c for c in range(b, b + processes) if c != 2]
+        b += processes
+        orders = {args[0][0]: value for args, value in count(batch)}
+        for c in batch:
+            # A process that died leaves a text in place of its result.
+            if not isinstance(orders[c], tuple):
+                orders[c] = curve_order(c)
+        for c in batch:
+            for sign, n in zip((1, -1), orders[c]):
+                for f in ORDERS:
+                    if f not in found and n % f == 0:
+                        found[f] = sign * c
+                        print(f"order {f}: b = {sign * c}")
+                        sys.stdout.flush()
+        print(f"searched up to b = {b - 1}")
+        sys.stdout.flush()
+    return found
+
+def half_generator(f, b):
+    """The point (x, y) of order f on y^2 = x^3 - 3*x + b with the lowest x and then y."""
+    E = EllipticCurve(F, [-3, b])
+    n = E.order()
+    assert n % f == 0
+    e = valuation(n, f)
+    # Collect points of order f until they span the whole f-torsion, which has
+    # f or f^2 points. 64 random points miss a second dimension with
+    # probability f^-64.
+    gens = []
+    span = set()
+    for _ in range(64):
+        pt = E.random_point() * (n // f**e)
+        while not (f * pt).is_zero():
+            pt = f * pt
+        if pt.is_zero() or pt in span:
+            continue
+        gens.append(pt)
+        span = set(sum(g * ((j // f**k) % f) for k, g in enumerate(gens)) for j in range(1, f**len(gens)))
+    assert 1 <= len(gens) <= 2
+    print(f"order {f}: b = {b}, the {f}-torsion has {f**len(gens)} points")
+    return min(span, key=lambda pt: (int(pt[0]), int(pt[1])))
+
+def words(v):
+    v = int(v)
+    return ["0x%08x" % ((v >> (32 * i)) & 0xffffffff) for i in reversed(range(17))]
+
+def output_words(v, indent, last):
+    w = words(v)
+    print(f"{indent}{w[0]},\\")
+    for row in range(4):
+        end = "" if last and row == 3 else ","
+        print(indent + ", ".join(w[1 + 4 * row:5 + 4 * row]) + end + "\\")
+
+def output_generator(g, name):
+    print(f"#define {name} SECP256K1_GE_CONST17(\\")
+    output_words(g[0], "    ", False)
+    output_words(g[1], "    ", True)
+    print(")")
+
+def output_b(b, name):
+    print(f"#define {name} SECP256K1_FE_CONST17(\\")
+    output_words(F(b), "    ", True)
+    print(")")
+
+set_random_seed(0)
+
+if len(sys.argv) > 1 and sys.argv[1] == "search":
+    CURVES = search(int(sys.argv[2]) if len(sys.argv) > 2 else 1, int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+    print(f"CURVES = {CURVES}")
+
+assert sorted(CURVES) == sorted(ORDERS)
+
+generators = {}
+for f in ORDERS:
+    # As in gen_exhaustive_groups.sage, the generator is twice the lowest point.
+    generators[f] = 2 * half_generator(f, CURVES[f])
+    assert not generators[f].is_zero() and (f * generators[f]).is_zero()
+
+print()
+print("To be put in src/group_p521_impl.h:")
+print()
+print("/* Begin of section generated by sage/gen_exhaustive_groups_p521.sage. */")
+for f in ORDERS:
+    output_generator(generators[f], f"SECP256K1_G_ORDER_{f}")
+    output_b(CURVES[f], f"SECP256K1_B_ORDER_{f}")
+print("/* End of section generated by sage/gen_exhaustive_groups_p521.sage. */")
