@@ -48,6 +48,11 @@ int main(void) {
         printf("Failed to generate randomness\n");
         return EXIT_FAILURE;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key of secp521r1 is a number below 2^521, so the 7 highest bits
+     * of its 66 bytes are zero. */
+    seckey[0] &= 0x01;
+#endif
     /* Try to create a keypair with a valid context. This only fails if the
      * secret key is zero or out of range (greater than secp256k1's order). Note
      * that the probability of this occurring is negligible with a properly
@@ -85,7 +90,14 @@ int main(void) {
      * message that has intended consequences in the intended context (e.g.,
      * protocol A) but would have unintended consequences if it were valid in
      * some other context (e.g., protocol B). */
+#if SECP256K1_CURVE_BITS == 521
+    /* The 521-bit build signs a message of 66 bytes. Here it is the tagged
+     * SHA-512 hash with two zero bytes in front. */
+    memset(msg_hash, 0, 2);
+    return_val = secp256k1_tagged_sha512(ctx, msg_hash + 2, tag, sizeof(tag), msg, sizeof(msg));
+#else
     return_val = secp256k1_tagged_sha256(ctx, msg_hash, tag, sizeof(tag), msg, sizeof(msg));
+#endif
     assert(return_val);
 
     /* Generate 32 bytes of randomness to use with BIP-340 schnorr signing. */
@@ -115,7 +127,14 @@ int main(void) {
     }
 
     /* Compute the tagged hash on the received messages using the same tag as the signer. */
+#if SECP256K1_CURVE_BITS == 521
+    /* The 521-bit build signs a message of 66 bytes. Here it is the tagged
+     * SHA-512 hash with two zero bytes in front. */
+    memset(msg_hash, 0, 2);
+    return_val = secp256k1_tagged_sha512(ctx, msg_hash + 2, tag, sizeof(tag), msg, sizeof(msg));
+#else
     return_val = secp256k1_tagged_sha256(ctx, msg_hash, tag, sizeof(tag), msg, sizeof(msg));
+#endif
     assert(return_val);
 
     /* Verify a signature. This will return 1 if it's valid and 0 if it's not. */

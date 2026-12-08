@@ -47,6 +47,12 @@ int main(void) {
         printf("Failed to generate randomness\n");
         return EXIT_FAILURE;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key of secp521r1 is a number below 2^521, so the 7 highest bits
+     * of its 66 bytes are zero. */
+    seckey1[0] &= 0x01;
+    seckey2[0] &= 0x01;
+#endif
     /* If the secret key is zero or out of range (greater than secp256k1's
     * order), we fail. Note that the probability of this occurring is negligible
     * with a properly functioning random number generator. */
