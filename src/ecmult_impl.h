@@ -34,8 +34,10 @@
 
 /* The length in bits of each half of a split scalar, which is 128 for secp256k1. */
 #define WNAF_BITS ((SECP256K1_CURVE_BITS + 1) / 2)
+/* The length in bits of a scalar that multiplies a point other than G, after it has been split. */
+#define WNAF_A_BITS WNAF_BITS
 #define WNAF_SIZE_BITS(bits, w) CEIL_DIV(bits, w)
-#define WNAF_SIZE(w) WNAF_SIZE_BITS(WNAF_BITS, w)
+#define WNAF_SIZE(w) WNAF_SIZE_BITS(WNAF_A_BITS, w)
 
 /* The number of objects allocated on the scratch space for ecmult_multi algorithms */
 #define PIPPENGER_SCRATCH_OBJECTS 6
@@ -228,8 +230,8 @@ static int secp256k1_ecmult_wnaf_small(int8_t *wnaf, int len, const secp256k1_sc
 }
 
 struct secp256k1_strauss_point_state {
-    int8_t wnaf_na_1[WNAF_BITS + 1];
-    int8_t wnaf_na_lam[WNAF_BITS + 1];
+    int8_t wnaf_na_1[WNAF_A_BITS + 1];
+    int8_t wnaf_na_lam[WNAF_A_BITS + 1];
     int bits_na_1;
     int bits_na_lam;
 };
@@ -266,10 +268,10 @@ static void secp256k1_ecmult_strauss_wnaf(const struct secp256k1_strauss_state *
         secp256k1_scalar_split_lambda(&na_1, &na_lam, &na[np]);
 
         /* build wnaf representation for na_1 and na_lam. */
-        state->ps[no].bits_na_1   = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na_1,   WNAF_BITS + 1, &na_1,   WINDOW_A);
-        state->ps[no].bits_na_lam = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na_lam, WNAF_BITS + 1, &na_lam, WINDOW_A);
-        VERIFY_CHECK(state->ps[no].bits_na_1 <= WNAF_BITS + 1);
-        VERIFY_CHECK(state->ps[no].bits_na_lam <= WNAF_BITS + 1);
+        state->ps[no].bits_na_1   = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na_1,   WNAF_A_BITS + 1, &na_1,   WINDOW_A);
+        state->ps[no].bits_na_lam = secp256k1_ecmult_wnaf_small(state->ps[no].wnaf_na_lam, WNAF_A_BITS + 1, &na_lam, WINDOW_A);
+        VERIFY_CHECK(state->ps[no].bits_na_1 <= WNAF_A_BITS + 1);
+        VERIFY_CHECK(state->ps[no].bits_na_lam <= WNAF_A_BITS + 1);
         if (state->ps[no].bits_na_1 > bits) {
             bits = state->ps[no].bits_na_1;
         }
@@ -447,7 +449,7 @@ static int secp256k1_wnaf_fixed(int *wnaf, const secp256k1_scalar *s, int w) {
     wnaf[0] = secp256k1_scalar_get_bits_var(work, 0, w) + skew;
     /* Compute last window size. Relevant when window size doesn't divide the
      * number of bits in the scalar */
-    last_w = WNAF_BITS - (WNAF_SIZE(w) - 1) * w;
+    last_w = WNAF_A_BITS - (WNAF_SIZE(w) - 1) * w;
 
     /* Store the position of the first nonzero word in max_pos to allow
      * skipping leading zeros when calculating the wnaf. */
