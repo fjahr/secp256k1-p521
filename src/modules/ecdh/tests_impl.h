@@ -216,6 +216,9 @@ static const struct tf_test_entry tests_ecdh[] = {
     CASE1(test_bad_scalar),
     CASE1(test_result_basepoint),
     CASE1(test_ecdh_wycheproof),
+#if SECP256K1_CURVE_BITS == 521
+    CASE1(test_ecdh_p521_known_answers),
+#endif
     CASE1(test_ecdh_ctx_sha256),
 };
 

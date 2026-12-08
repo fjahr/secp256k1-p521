@@ -172,6 +172,21 @@ static void run_ecdsa_p521_der_lengths(void) {
     }
 }
 
+#ifdef ENABLE_MODULE_ECDH
+/* Checks ECDH with the default hash function against known answers. */
+static void test_ecdh_p521_known_answers(void) {
+    size_t i;
+    for (i = 0; i < ARRAY_SIZE(secp256k1_tests_p521_ecdh_kat); i++) {
+        secp256k1_pubkey pubkey;
+        unsigned char secret[32];
+
+        CHECK(secp256k1_ec_pubkey_parse(CTX, &pubkey, secp256k1_tests_p521_ecdh_kat[i].pubkey, sizeof(secp256k1_tests_p521_ecdh_kat[i].pubkey)) == 1);
+        CHECK(secp256k1_ecdh(CTX, secret, &pubkey, secp256k1_tests_p521_ecdh_kat[i].seckey, NULL, NULL) == 1);
+        CHECK(memcmp(secret, secp256k1_tests_p521_ecdh_kat[i].secret, sizeof(secret)) == 0);
+    }
+}
+#endif
+
 /* Checks inversions that need more divsteps than 19 of the 21 rounds of the
  * inversion in constant time provide. No input is known that needs the last
  * round. */
