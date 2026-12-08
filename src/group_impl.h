@@ -998,6 +998,8 @@ SECP256K1_INLINE static void secp256k1_ge_storage_cmov(secp256k1_ge_storage *r, 
     secp256k1_fe_storage_cmov(&r->y, &a->y, flag);
 }
 
+/* secp521r1 has no endomorphism, so there is no multiplication by lambda. */
+#if SECP256K1_CURVE_BITS != 521
 SECP256K1_INLINE static void secp256k1_ge_impl_mul_lambda(secp256k1_ge *r, const secp256k1_ge *a) {
     *r = *a;
     secp256k1_fe_mul(&r->x, &r->x, &secp256k1_const_beta);
@@ -1007,6 +1009,7 @@ static void secp256k1_ge_mul_lambda(secp256k1_ge *r, const secp256k1_ge *a) {
     secp256k1_ge_impl_mul_lambda(r, a);
     SECP256K1_GE_VERIFY(r);
 }
+#endif
 
 SECP256K1_INLINE static int secp256k1_ge_impl_is_in_correct_subgroup(const secp256k1_ge* ge) {
 #ifdef EXHAUSTIVE_TEST_ORDER
