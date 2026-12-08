@@ -46,6 +46,11 @@ SECP256K1_INLINE static void secp256k1_scalar_set_int(secp256k1_scalar *r, unsig
     r->d[1] = 0;
     r->d[2] = 0;
     r->d[3] = 0;
+    r->d[4] = 0;
+    r->d[5] = 0;
+    r->d[6] = 0;
+    r->d[7] = 0;
+    r->d[8] = 0;
 
     SECP256K1_SCALAR_VERIFY(r);
 }
@@ -53,7 +58,7 @@ SECP256K1_INLINE static void secp256k1_scalar_set_int(secp256k1_scalar *r, unsig
 SECP256K1_INLINE static uint32_t secp256k1_scalar_get_bits_limb32(const secp256k1_scalar *a, unsigned int offset, unsigned int count) {
     SECP256K1_SCALAR_VERIFY(a);
     VERIFY_CHECK(count > 0 && count <= 32);
-    VERIFY_CHECK(offset <= 256 - count);
+    VERIFY_CHECK(offset <= 576 - count);
     VERIFY_CHECK((offset + count - 1) >> 5 == offset >> 5);
 
     return (a->d[offset >> 6] >> (offset & 0x3F)) & (0xFFFFFFFF >> (32 - count));
@@ -62,12 +67,12 @@ SECP256K1_INLINE static uint32_t secp256k1_scalar_get_bits_limb32(const secp256k
 SECP256K1_INLINE static uint32_t secp256k1_scalar_get_bits_var(const secp256k1_scalar *a, unsigned int offset, unsigned int count) {
     SECP256K1_SCALAR_VERIFY(a);
     VERIFY_CHECK(count > 0 && count <= 32);
-    VERIFY_CHECK(offset <= 256 - count);
+    VERIFY_CHECK(offset <= 576 - count);
 
     if ((offset + count - 1) >> 6 == offset >> 6) {
         return (a->d[offset >> 6] >> (offset & 0x3F)) & (0xFFFFFFFF >> (32 - count));
     } else {
-        VERIFY_CHECK((offset >> 6) + 1 < 4);
+        VERIFY_CHECK((offset >> 6) + 1 < 9);
         VERIFY_CHECK((offset & 0x3F) > 0);
         return ((a->d[offset >> 6] >> (offset & 0x3F)) | (a->d[(offset >> 6) + 1] << (64 - (offset & 0x3F)))) & (0xFFFFFFFF >> (32 - count));
     }
@@ -145,6 +150,21 @@ static int secp256k1_scalar_add(secp256k1_scalar *r, const secp256k1_scalar *a, 
     secp256k1_u128_accum_u64(&t, a->d[3]);
     secp256k1_u128_accum_u64(&t, b->d[3]);
     r->d[3] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, a->d[4]);
+    secp256k1_u128_accum_u64(&t, b->d[4]);
+    r->d[4] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, a->d[5]);
+    secp256k1_u128_accum_u64(&t, b->d[5]);
+    r->d[5] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, a->d[6]);
+    secp256k1_u128_accum_u64(&t, b->d[6]);
+    r->d[6] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, a->d[7]);
+    secp256k1_u128_accum_u64(&t, b->d[7]);
+    r->d[7] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, a->d[8]);
+    secp256k1_u128_accum_u64(&t, b->d[8]);
+    r->d[8] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
     overflow = secp256k1_u128_to_u64(&t) + secp256k1_scalar_check_overflow(r);
     VERIFY_CHECK(overflow == 0 || overflow == 1);
     secp256k1_scalar_reduce(r, overflow);
@@ -158,9 +178,9 @@ static void secp256k1_scalar_cadd_bit(secp256k1_scalar *r, unsigned int bit, int
     volatile int vflag = flag;
     VERIFY_CHECK(flag == 0 || flag == 1);
     SECP256K1_SCALAR_VERIFY(r);
-    VERIFY_CHECK(bit < 256);
+    VERIFY_CHECK(bit < 521);
 
-    bit += ((uint32_t) vflag - 1) & 0x100;  /* forcing (bit >> 6) > 3 makes this a noop */
+    bit += ((uint32_t) vflag - 1) & 0x400;  /* forcing (bit >> 6) > 8 makes this a noop */
     secp256k1_u128_from_u64(&t, r->d[0]);
     secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 0)) << (bit & 0x3F));
     r->d[0] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
@@ -172,7 +192,22 @@ static void secp256k1_scalar_cadd_bit(secp256k1_scalar *r, unsigned int bit, int
     r->d[2] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
     secp256k1_u128_accum_u64(&t, r->d[3]);
     secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 3)) << (bit & 0x3F));
-    r->d[3] = secp256k1_u128_to_u64(&t);
+    r->d[3] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[4]);
+    secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 4)) << (bit & 0x3F));
+    r->d[4] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[5]);
+    secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 5)) << (bit & 0x3F));
+    r->d[5] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[6]);
+    secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 6)) << (bit & 0x3F));
+    r->d[6] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[7]);
+    secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 7)) << (bit & 0x3F));
+    r->d[7] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[8]);
+    secp256k1_u128_accum_u64(&t, ((uint64_t)((bit >> 6) == 8)) << (bit & 0x3F));
+    r->d[8] = secp256k1_u128_to_u64(&t);
 
     SECP256K1_SCALAR_VERIFY(r);
     VERIFY_CHECK(secp256k1_u128_hi_u64(&t) == 0);
@@ -180,11 +215,48 @@ static void secp256k1_scalar_cadd_bit(secp256k1_scalar *r, unsigned int bit, int
 
 static void secp256k1_scalar_set_b32(secp256k1_scalar *r, const unsigned char *b32, int *overflow) {
     int over;
-    r->d[0] = secp256k1_read_be64(&b32[24]);
-    r->d[1] = secp256k1_read_be64(&b32[16]);
-    r->d[2] = secp256k1_read_be64(&b32[8]);
-    r->d[3] = secp256k1_read_be64(&b32[0]);
-    over = secp256k1_scalar_reduce(r, secp256k1_scalar_check_overflow(r));
+    uint64_t hi;
+    secp256k1_uint128 t;
+    r->d[0] = secp256k1_read_be64(&b32[58]);
+    r->d[1] = secp256k1_read_be64(&b32[50]);
+    r->d[2] = secp256k1_read_be64(&b32[42]);
+    r->d[3] = secp256k1_read_be64(&b32[34]);
+    r->d[4] = secp256k1_read_be64(&b32[26]);
+    r->d[5] = secp256k1_read_be64(&b32[18]);
+    r->d[6] = secp256k1_read_be64(&b32[10]);
+    r->d[7] = secp256k1_read_be64(&b32[2]);
+    r->d[8] = ((uint64_t)b32[0] << 8) | b32[1];
+
+    /* The 66 bytes hold 528 bits. The 7 bits from bit 521 on are folded in first:
+     * hi * 2^521 = hi * (2^521 - n) (mod n). The result is below 2^521 + 2^266,
+     * which is less than 2n. */
+    hi = r->d[8] >> 9;
+    r->d[8] &= 0x1FF;
+    secp256k1_u128_from_u64(&t, r->d[0]);
+    secp256k1_u128_accum_mul(&t, hi, SECP256K1_N_C_0);
+    r->d[0] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[1]);
+    secp256k1_u128_accum_mul(&t, hi, SECP256K1_N_C_1);
+    r->d[1] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[2]);
+    secp256k1_u128_accum_mul(&t, hi, SECP256K1_N_C_2);
+    r->d[2] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[3]);
+    secp256k1_u128_accum_mul(&t, hi, SECP256K1_N_C_3);
+    r->d[3] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[4]);
+    secp256k1_u128_accum_mul(&t, hi, SECP256K1_N_C_4);
+    r->d[4] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[5]);
+    r->d[5] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[6]);
+    r->d[6] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[7]);
+    r->d[7] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[8]);
+    r->d[8] = secp256k1_u128_to_u64(&t);
+
+    over = secp256k1_scalar_reduce(r, secp256k1_scalar_check_overflow(r)) | (hi != 0);
     if (overflow) {
         *overflow = over;
     }
@@ -195,16 +267,23 @@ static void secp256k1_scalar_set_b32(secp256k1_scalar *r, const unsigned char *b
 static void secp256k1_scalar_get_b32(unsigned char *bin, const secp256k1_scalar* a) {
     SECP256K1_SCALAR_VERIFY(a);
 
-    secp256k1_write_be64(&bin[0],  a->d[3]);
-    secp256k1_write_be64(&bin[8],  a->d[2]);
-    secp256k1_write_be64(&bin[16], a->d[1]);
-    secp256k1_write_be64(&bin[24], a->d[0]);
+    /* The first two bytes hold bits 512 to 520. */
+    bin[0] = (a->d[8] >> 8) & 0xFF;
+    bin[1] = a->d[8] & 0xFF;
+    secp256k1_write_be64(&bin[2],  a->d[7]);
+    secp256k1_write_be64(&bin[10], a->d[6]);
+    secp256k1_write_be64(&bin[18], a->d[5]);
+    secp256k1_write_be64(&bin[26], a->d[4]);
+    secp256k1_write_be64(&bin[34], a->d[3]);
+    secp256k1_write_be64(&bin[42], a->d[2]);
+    secp256k1_write_be64(&bin[50], a->d[1]);
+    secp256k1_write_be64(&bin[58], a->d[0]);
 }
 
 SECP256K1_INLINE static int secp256k1_scalar_is_zero(const secp256k1_scalar *a) {
     SECP256K1_SCALAR_VERIFY(a);
 
-    return (a->d[0] | a->d[1] | a->d[2] | a->d[3]) == 0;
+    return (a->d[0] | a->d[1] | a->d[2] | a->d[3] | a->d[4] | a->d[5] | a->d[6] | a->d[7] | a->d[8]) == 0;
 }
 
 static void secp256k1_scalar_negate(secp256k1_scalar *r, const secp256k1_scalar *a) {
@@ -223,7 +302,22 @@ static void secp256k1_scalar_negate(secp256k1_scalar *r, const secp256k1_scalar 
     r->d[2] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
     secp256k1_u128_accum_u64(&t, ~a->d[3]);
     secp256k1_u128_accum_u64(&t, SECP256K1_N_3);
-    r->d[3] = secp256k1_u128_to_u64(&t) & nonzero;
+    r->d[3] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, ~a->d[4]);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_4);
+    r->d[4] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, ~a->d[5]);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_5);
+    r->d[5] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, ~a->d[6]);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_6);
+    r->d[6] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, ~a->d[7]);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_7);
+    r->d[7] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, ~a->d[8]);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_8);
+    r->d[8] = secp256k1_u128_to_u64(&t) & nonzero;
 
     SECP256K1_SCALAR_VERIFY(r);
 }
@@ -256,12 +350,27 @@ static void secp256k1_scalar_half(secp256k1_scalar *r, const secp256k1_scalar *a
     secp256k1_u128_accum_u64(&t, (a->d[2] >> 1) | (a->d[3] << 63));
     secp256k1_u128_accum_u64(&t, SECP256K1_N_H_2 & mask);
     r->d[2] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
-    r->d[3] = secp256k1_u128_to_u64(&t) + (a->d[3] >> 1) + (SECP256K1_N_H_3 & mask);
-#ifdef VERIFY
-    /* The line above only computed the bottom 64 bits of r->d[3]; redo the computation
-     * in full 128 bits to make sure the top 64 bits are indeed zero. */
-    secp256k1_u128_accum_u64(&t, a->d[3] >> 1);
+    secp256k1_u128_accum_u64(&t, (a->d[3] >> 1) | (a->d[4] << 63));
     secp256k1_u128_accum_u64(&t, SECP256K1_N_H_3 & mask);
+    r->d[3] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, (a->d[4] >> 1) | (a->d[5] << 63));
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_H_4 & mask);
+    r->d[4] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, (a->d[5] >> 1) | (a->d[6] << 63));
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_H_5 & mask);
+    r->d[5] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, (a->d[6] >> 1) | (a->d[7] << 63));
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_H_6 & mask);
+    r->d[6] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, (a->d[7] >> 1) | (a->d[8] << 63));
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_H_7 & mask);
+    r->d[7] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    r->d[8] = secp256k1_u128_to_u64(&t) + (a->d[8] >> 1) + (SECP256K1_N_H_8 & mask);
+#ifdef VERIFY
+    /* The line above only computed the bottom 64 bits of r->d[8]; redo the computation
+     * in full 128 bits to make sure the top 64 bits are indeed zero. */
+    secp256k1_u128_accum_u64(&t, a->d[8] >> 1);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_H_8 & mask);
     secp256k1_u128_rshift(&t, 64);
     VERIFY_CHECK(secp256k1_u128_to_u64(&t) == 0);
 
@@ -272,7 +381,7 @@ static void secp256k1_scalar_half(secp256k1_scalar *r, const secp256k1_scalar *a
 SECP256K1_INLINE static int secp256k1_scalar_is_one(const secp256k1_scalar *a) {
     SECP256K1_SCALAR_VERIFY(a);
 
-    return ((a->d[0] ^ 1) | a->d[1] | a->d[2] | a->d[3]) == 0;
+    return ((a->d[0] ^ 1) | a->d[1] | a->d[2] | a->d[3] | a->d[4] | a->d[5] | a->d[6] | a->d[7] | a->d[8]) == 0;
 }
 
 static int secp256k1_scalar_is_high(const secp256k1_scalar *a) {
@@ -318,7 +427,22 @@ static int secp256k1_scalar_cond_negate(secp256k1_scalar *r, int flag) {
     r->d[2] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
     secp256k1_u128_accum_u64(&t, r->d[3] ^ mask);
     secp256k1_u128_accum_u64(&t, SECP256K1_N_3 & mask);
-    r->d[3] = secp256k1_u128_to_u64(&t) & nonzero;
+    r->d[3] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[4] ^ mask);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_4 & mask);
+    r->d[4] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[5] ^ mask);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_5 & mask);
+    r->d[5] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[6] ^ mask);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_6 & mask);
+    r->d[6] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[7] ^ mask);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_7 & mask);
+    r->d[7] = secp256k1_u128_to_u64(&t) & nonzero; secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[8] ^ mask);
+    secp256k1_u128_accum_u64(&t, SECP256K1_N_8 & mask);
+    r->d[8] = secp256k1_u128_to_u64(&t) & nonzero;
 
     SECP256K1_SCALAR_VERIFY(r);
     return 2 * (mask == 0) - 1;
@@ -912,14 +1036,25 @@ static void secp256k1_scalar_mul(secp256k1_scalar *r, const secp256k1_scalar *a,
 static void secp256k1_scalar_split_128(secp256k1_scalar *r1, secp256k1_scalar *r2, const secp256k1_scalar *k) {
     SECP256K1_SCALAR_VERIFY(k);
 
+    /* The cut is at bit 261, so that the two parts have 261 and 260 bits. */
     r1->d[0] = k->d[0];
     r1->d[1] = k->d[1];
-    r1->d[2] = 0;
-    r1->d[3] = 0;
-    r2->d[0] = k->d[2];
-    r2->d[1] = k->d[3];
-    r2->d[2] = 0;
-    r2->d[3] = 0;
+    r1->d[2] = k->d[2];
+    r1->d[3] = k->d[3];
+    r1->d[4] = k->d[4] & 0x1F;
+    r1->d[5] = 0;
+    r1->d[6] = 0;
+    r1->d[7] = 0;
+    r1->d[8] = 0;
+    r2->d[0] = (k->d[4] >> 5) | (k->d[5] << 59);
+    r2->d[1] = (k->d[5] >> 5) | (k->d[6] << 59);
+    r2->d[2] = (k->d[6] >> 5) | (k->d[7] << 59);
+    r2->d[3] = (k->d[7] >> 5) | (k->d[8] << 59);
+    r2->d[4] = k->d[8] >> 5;
+    r2->d[5] = 0;
+    r2->d[6] = 0;
+    r2->d[7] = 0;
+    r2->d[8] = 0;
 
     SECP256K1_SCALAR_VERIFY(r1);
     SECP256K1_SCALAR_VERIFY(r2);
@@ -929,7 +1064,8 @@ SECP256K1_INLINE static int secp256k1_scalar_eq(const secp256k1_scalar *a, const
     SECP256K1_SCALAR_VERIFY(a);
     SECP256K1_SCALAR_VERIFY(b);
 
-    return ((a->d[0] ^ b->d[0]) | (a->d[1] ^ b->d[1]) | (a->d[2] ^ b->d[2]) | (a->d[3] ^ b->d[3])) == 0;
+    return ((a->d[0] ^ b->d[0]) | (a->d[1] ^ b->d[1]) | (a->d[2] ^ b->d[2]) | (a->d[3] ^ b->d[3]) | (a->d[4] ^ b->d[4])
+          | (a->d[5] ^ b->d[5]) | (a->d[6] ^ b->d[6]) | (a->d[7] ^ b->d[7]) | (a->d[8] ^ b->d[8])) == 0;
 }
 
 SECP256K1_INLINE static void secp256k1_scalar_mul_shift_var(secp256k1_scalar *r, const secp256k1_scalar *a, const secp256k1_scalar *b, unsigned int shift) {
@@ -967,6 +1103,11 @@ static SECP256K1_INLINE void secp256k1_scalar_cmov(secp256k1_scalar *r, const se
     r->d[1] = (r->d[1] & mask0) | (a->d[1] & mask1);
     r->d[2] = (r->d[2] & mask0) | (a->d[2] & mask1);
     r->d[3] = (r->d[3] & mask0) | (a->d[3] & mask1);
+    r->d[4] = (r->d[4] & mask0) | (a->d[4] & mask1);
+    r->d[5] = (r->d[5] & mask0) | (a->d[5] & mask1);
+    r->d[6] = (r->d[6] & mask0) | (a->d[6] & mask1);
+    r->d[7] = (r->d[7] & mask0) | (a->d[7] & mask1);
+    r->d[8] = (r->d[8] & mask0) | (a->d[8] & mask1);
 
     SECP256K1_SCALAR_VERIFY(r);
 }
