@@ -288,6 +288,46 @@ def ecdsa_sig_bytes(seckey, msg):
     return b66(r) + b66(min(s, N - s))
 
 
+def tagged_hash(tag, *parts):
+    """The tagged hash of 66 bytes that the modules turn into scalars."""
+    t = hashlib.sha512(tag).digest()
+    return hash66(t + t + b"".join(parts))
+
+
+def schnorr_challenge(rx, px, msg):
+    return int.from_bytes(tagged_hash(b"secp521r1/challenge", b66(rx), b66(px), msg), "big") % N
+
+
+def schnorr_sign(seckey, msg, aux):
+    """BIP-340 signing with the hash of 66 bytes, 66-byte values and the secp521r1 tags.
+
+    Returns the signature and whether the public key and the nonce point had an odd y.
+    """
+    d = int.from_bytes(seckey, "big")
+    pub = MUL_G(d)
+    if pub[1] & 1:
+        d = N - d
+    mask = tagged_hash(b"secp521r1/aux", aux if aux is not None else bytes(NBYTES))
+    t = bytes(x ^ y for x, y in zip(b66(d), mask))
+    k = int.from_bytes(tagged_hash(b"secp521r1/nonce", t, b66(pub[0]), msg), "big") % N
+    assert k != 0
+    big_r = MUL_G(k)
+    if big_r[1] & 1:
+        k = N - k
+    e = schnorr_challenge(big_r[0], pub[0], msg)
+    return b66(big_r[0]) + b66((k + e * d) % N), pub[1] & 1, big_r[1] & 1
+
+
+def schnorr_verify(px, msg, sig):
+    pub = lift_x(px) if px < P else None
+    r, s = int.from_bytes(sig[:NBYTES], "big"), int.from_bytes(sig[NBYTES:], "big")
+    if pub is None or r >= P or s >= N:
+        return False
+    e = schnorr_challenge(r, px, msg)
+    big_r = add(MUL_G(s), mul(N - e, pub))
+    return big_r is not None and big_r[1] % 2 == 0 and big_r[0] == r
+
+
 # Output helpers.
 
 def words(v):
@@ -656,6 +696,99 @@ def main():
     # X-only public keys.
     define("XONLY_CMP_PK1", byte_array(b66(x1)), "The x coordinates of CMP_PK1 and CMP_PK2.")
     define("XONLY_CMP_PK2", byte_array(b66(x2)))
+
+    # Schnorr signatures.
+    def padded(data):
+        return data + bytes(80 - len(data))
+
+    msgs = [b66(rng.bits(528)), b66(rng.bits(528)), b"", b"\x11",
+            rng.bits(136).to_bytes(17, "big"), rng.bits(640).to_bytes(80, "big"), bytes(NBYTES), b"\xff" * NBYTES]
+    auxs = [None, b66(rng.bits(528)), None, b66(rng.bits(528)), bytes(NBYTES), b66(rng.bits(528)), b"\xff" * NBYTES, None]
+    # Draw the random keys again until the signatures show all four combinations of the parities.
+    parities = set()
+    while len(parities) != 4:
+        keys = [b66(rand_scalar()) for _ in msgs]
+        keys[2], keys[3] = b66(1), b66(N - 1)
+        valid = []
+        parities = set()
+        for seckey, msg, aux in zip(keys, msgs, auxs):
+            sig, p_odd, r_odd = schnorr_sign(seckey, msg, aux)
+            px = MUL_G(int.from_bytes(seckey, "big"))[0]
+            assert schnorr_verify(px, msg, sig)
+            parities.add((p_odd, r_odd))
+            valid.append((seckey, b66(px), aux, msg, sig))
+    print()
+    print("/* Schnorr signatures for the scheme that src/modules/schnorrsig/main_p521_impl.h describes.")
+    print(" * Without auxiliary randomness the signature is the one for 66 zero bytes. */")
+    print("static const struct {")
+    print("    unsigned char seckey[66];")
+    print("    unsigned char pubkey[66];")
+    print("    int has_aux;")
+    print("    unsigned char aux[66];")
+    print("    size_t msglen;")
+    print("    unsigned char msg[80];")
+    print("    unsigned char sig[132];")
+    print("} secp256k1_tests_p521_schnorrsig_valid[] = {")
+    for seckey, px, aux, msg, sig in valid:
+        print("    {")
+        for field in (seckey, px):
+            print("        {\n" + "\n".join(byte_rows(field, "            ")) + "\n        },")
+        print("        %d," % (aux is not None))
+        print("        {\n" + "\n".join(byte_rows(aux or bytes(NBYTES), "            ")) + "\n        },")
+        print("        %d," % len(msg))
+        for field in (padded(msg), sig):
+            print("        {\n" + "\n".join(byte_rows(field, "            ")) + "\n        },")
+        print("    },")
+    print("};")
+
+    seckey, px, _, msg, sig = valid[0]
+    d = int.from_bytes(seckey, "big")
+    px_int = int.from_bytes(px, "big")
+    if MUL_G(d)[1] & 1:
+        d = N - d
+    r, s = int.from_bytes(sig[:NBYTES], "big"), int.from_bytes(sig[NBYTES:], "big")
+    e = schnorr_challenge(r, px_int, msg)
+    k = (s - e * d) % N
+    off_curve = rng.bits(520)
+    while lift_x(off_curve) is not None:
+        off_curve += 1
+    other = rand_point()[0]
+    invalid = [
+        ("the nonce point has an odd y", msg, sig[:NBYTES] + b66((e * d - k) % N)),
+        ("s is negated", msg, sig[:NBYTES] + b66(N - s)),
+        ("the message differs in one bit", bytes([msg[0] ^ 1]) + msg[1:], sig),
+        ("the message lacks its last byte", msg[:-1], sig),
+        ("r is p", msg, b66(P) + sig[NBYTES:]),
+        ("r is not the x of a point", msg, b66(off_curve) + sig[NBYTES:]),
+        ("s is n", msg, sig[:NBYTES] + b66(N)),
+        ("s*G - e*P is the point at infinity", msg, b66(other) + b66(schnorr_challenge(other, px_int, msg) * d % N)),
+        # The nonce point is G, whose y is even.
+        ("valid if r, which is p plus the x of G, is reduced modulo p", msg,
+         b66(P + G[0]) + b66((1 + schnorr_challenge(P + G[0], px_int, msg) * d) % N)),
+    ]
+    assert not any(schnorr_verify(px_int, m, sg) for _, m, sg in invalid)
+    print()
+    print("/* Invalid Schnorr signatures for the first public key above:")
+    for i, (label, _, _) in enumerate(invalid):
+        print(" *  %d: %s" % (i, label))
+    print(" */")
+    print("static const struct {")
+    print("    size_t msglen;")
+    print("    unsigned char msg[80];")
+    print("    unsigned char sig[132];")
+    print("} secp256k1_tests_p521_schnorrsig_invalid[] = {")
+    for _, m, sg in invalid:
+        print("    {")
+        print("        %d," % len(m))
+        for field in (padded(m), sg):
+            print("        {\n" + "\n".join(byte_rows(field, "            ")) + "\n        },")
+        print("    },")
+    print("};")
+    assert G[1] % 2 == 0 and lift_x(0) is not None
+    print()
+    print("/* Byte strings that are not x-only public keys: an x that is not on the curve, p, and p plus the")
+    print(" * x of G. The last two are the x of a point if they are reduced modulo p. */")
+    print("static const unsigned char secp256k1_tests_p521_xonly_invalid[3][66] = " + "\n".join(byte_table([b66(off_curve), b66(P), b66(P + G[0])])) + ";")
 
     # Modular inversion.
     def divsteps(modulus, x):
