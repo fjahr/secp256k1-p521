@@ -18,6 +18,10 @@ CURVES = {
         "p": 2**256 - 2**32 - 977,
         "n": 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141,
         "lambda": 0x5363AD4CC05C30E0A5261C028812645A122E22EA20816678DF02967C1B23BD72,
+        "beta": 0x7AE96A2B657C07106E64479EAC3434E99CF0497512F58995C1396C28719501EE,
+        "b": 7,
+        "g": (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+              0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8),
     },
     # secp521r1 has no endomorphism, so there is no lambda. Its field uses limbs
     # of 53 bits.
@@ -28,6 +32,16 @@ CURVES = {
                  "6409", 16),
         "lambda": None,
         "limb_bits": (53, 62, 64),
+        "a": -3,
+        "b": int("0051953EB9618E1C9A1F929A21A0B68540EEA2DA725B99B315F3B8B489918EF1"
+                 "09E156193951EC7E937B1652C0BD3BB1BF073573DF883D2C34F1EF451FD46B50"
+                 "3F00", 16),
+        "g": (int("00C6858E06B70404E9CD9E3ECB662395B4429C648139053FB521F828AF606B4D"
+                  "3DBAA14B5E77EFE75928FE1DC127A2FFA8DE3348B3C1856A429BF97E7E31C2E5"
+                  "BD66", 16),
+              int("011839296A789A3BC0045C8A5FB42C7D1BD998F54449579B446817AFBD17273E"
+                  "662C97EE72995EF42640C550B9013FAD0761353C7086A272C24088BE94769FD1"
+                  "6650", 16)),
     },
 }
 
@@ -225,8 +239,109 @@ def scalar_vector(bits, n, split, a, b, i):
     ]
 
 
+def pt_add(p, a, P, Q):
+    """Sum of two points of y^2 = x^3 + a*x + b in affine coordinates. None is the point at infinity."""
+    if P is None:
+        return Q
+    if Q is None:
+        return P
+    (x1, y1), (x2, y2) = P, Q
+    if x1 == x2:
+        if (y1 + y2) % p == 0:
+            return None
+        slope = (3 * x1 * x1 + a) * pow(2 * y1, -1, p) % p
+    else:
+        slope = (y2 - y1) * pow(x2 - x1, -1, p) % p
+    x3 = (slope * slope - x1 - x2) % p
+    return x3, (slope * (x1 - x3) - y1) % p
+
+
+def pt_mul(p, a, k, P):
+    R = None
+    for bit in bin(k)[2:]:
+        R = pt_add(p, a, R, R)
+        if bit == "1":
+            R = pt_add(p, a, R, P)
+    return R
+
+
+def ge_vectors(bits, curve):
+    p, n, lam, b, G = (curve[k] for k in ("p", "n", "lambda", "b", "g"))
+    a, beta = curve.get("a", 0), curve.get("beta")
+    half = (bits + 1) // 2
+    rng = Rng("secp256k1/arith/ge/%d" % bits)
+
+    def on_curve(P):
+        return P is None or (P[1] * P[1] - P[0]**3 - a * P[0] - b) % p == 0
+
+    def neg(P):
+        return None if P is None else (P[0], -P[1] % p)
+
+    def endo(P):
+        return beta * P[0] % p, P[1]
+
+    def rand_point():
+        return pt_mul(p, a, 1 + rng.below(n - 1), G)
+
+    def same_y(P):
+        """The two other points with the y of P, or None if the curve has none.
+
+        Their x are the roots of x^2 + x1*x + x1^2 + a, which is what is left
+        of x^3 + a*x + b - y1^2 after dividing by x - x1.
+        """
+        x1, y1 = P
+        disc = (-3 * x1 * x1 - 4 * a) % p
+        root = pow(disc, (p + 1) // 4, p)
+        if root * root % p != disc:
+            return None
+        inv2 = (p + 1) // 2
+        return ((-x1 + root) * inv2 % p, y1), ((-x1 - root) * inv2 % p, y1)
+
+    assert on_curve(G) and pt_mul(p, a, n, G) is None
+    if lam:
+        assert pt_mul(p, a, lam, G) == endo(G)
+        P1 = rand_point()
+        S1, S2 = endo(P1), endo(endo(P1))
+        assert set(same_y(P1)) == {S1, S2}
+        P2, P3 = rand_point(), rand_point()
+    else:
+        # Without an endomorphism the points that share y are found from the curve equation.
+        P1 = rand_point()
+        while same_y(P1) is None:
+            P1 = rand_point()
+        S1, S2 = same_y(P1)
+        P2, P3 = rand_point(), rand_point()
+    assert on_curve(S1) and on_curve(S2) and len({P1[0], S1[0], S2[0]}) == 3
+    pairs = [(G, G), (G, neg(G)), (G, pt_add(p, a, G, G)), (None, G), (G, None), (None, None),
+             (P1, S1), (P1, S2), (P1, neg(S1)),
+             (P2, P2), (P2, neg(P2)), (P3, None), (None, P3)]
+    pairs += [(rand_point(), rand_point()) for _ in range(12)]
+    # A curve without lambda gets the top bit of its size in that place.
+    special = lam if lam else 2**(bits - 1)
+    scalars = [0, 1, 2, 3, n - 1, n - 2, special, n // 2, 2**half, 2**half - 1]
+    gscalars = [1, n - 1, 2**half, 0, special, 2, (n + 1) // 2, 2**half - 1, n - 2, 3]
+
+    def coords(prefix, P):
+        x, y = P if P is not None else (0, 0)
+        return [(prefix + "x", x), (prefix + "y", y), (prefix + "inf", int(P is None))]
+
+    vectors = []
+    for i, (P, Q) in enumerate(pairs):
+        k = scalars[i] if i < len(scalars) else rng.below(n)
+        kg = gscalars[i] if i < len(gscalars) else rng.below(n)
+        total, double, multiple = pt_add(p, a, P, Q), pt_add(p, a, P, P), pt_mul(p, a, k, P)
+        gen = pt_mul(p, a, kg, G)
+        combined = pt_add(p, a, multiple, gen)
+        assert all(on_curve(R) for R in (P, Q, total, double, multiple, gen, combined))
+        vectors.append(coords("p", P) + coords("q", Q) + coords("sum_", total) + coords("dbl_", double)
+                       + [("lam_x", 0 if P is None or not lam else endo(P)[0]), ("k", k)] + coords("mul_", multiple)
+                       + [("kg", kg)] + coords("gen_", gen) + coords("lin_", combined))
+    return vectors
+
+
 INT_FIELDS = ("a_is_canonical", "a_is_square", "cmp", "addint_k", "mulint_k",
-              "a_overflow", "add_overflow", "is_high", "shift")
+              "a_overflow", "add_overflow", "is_high", "shift",
+              "pinf", "qinf", "sum_inf", "dbl_inf", "mul_inf", "gen_inf", "lin_inf")
 
 
 def emit(name, vectors, nbytes):
@@ -265,6 +380,8 @@ def main():
     print("")
     emit("arith_scalar_vector",
          [scalar_vector(bits, n, split, a, b, i) for i, (a, b) in enumerate(sc_pairs)], width(bits) // 8)
+    print("")
+    emit("arith_ge_vector", ge_vectors(bits, CURVES[bits]), width(bits) // 8)
 
 
 if __name__ == "__main__":
