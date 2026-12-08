@@ -596,6 +596,66 @@ def main():
             print("        },")
         print("    },")
     print("};")
+
+    # Modular inversion.
+    def divsteps(modulus, x):
+        """The number of divsteps, starting with delta = 1/2, after which g is zero."""
+        delta2, f, g, steps = 1, modulus, x, 0
+        while g:
+            if delta2 > 0 and g & 1:
+                delta2, f, g = 2 - delta2, g, (g - f) >> 1
+            else:
+                delta2, g = 2 + delta2, (g + (g & 1) * f) >> 1
+            steps += 1
+        return steps
+
+    # The inversion in constant time runs 21 rounds of 59 divsteps. These inputs come from a search
+    # for many divsteps and are not done after 19 rounds. Random inputs need about 1050. The search
+    # found no input that needs the last round.
+    hard_fe = int("00b31440ccaa933309caf6a9cd616ef6a2c398a83b8794dc10f5d0f00e222eee"
+                  "2c799aadc9141cb4b9b800ea5478758986c2aeaa4ba4d6fa1076be64df12cee9"
+                  "073c", 16)
+    hard_scalar = int("01529a1eef8ec13de171f56562fd61d62eae33d44ff21e84198a02c3055a8d37"
+                      "c62204ab3d1861713f9d1376ef150554bac850bf99e62cc6728c496837cc9964"
+                      "f84c", 16)
+    assert divsteps(P, hard_fe) == 1126 and divsteps(N, hard_scalar) == 1133
+    assert 19 * 59 < min(1126, 1133) and max(1126, 1133) <= 20 * 59
+
+    def pair(first, second):
+        return ["{"] + first[:-1] + [first[-1] + ","] + second + ["}"]
+
+    define("INVERSE_FE_CASE", pair(fe(hard_fe), fe(pow(hard_fe, -1, P))),
+           "A field element whose inversion needs 1126 divsteps, and its inverse.")
+    define("INVERSE_SCALAR_CASE", pair(scalar(hard_scalar), scalar(pow(hard_scalar, -1, N))),
+           "A scalar whose inversion needs 1133 divsteps, and its inverse.")
+
+    print()
+    print("/* Modular inversion: a number, an odd modulus of up to 521 bits and the inverse. The sizes of")
+    print(" * the moduli lie around the limbs of 62 bits. */")
+    print("static const struct {")
+    print("    unsigned char x[66];")
+    print("    unsigned char modulus[66];")
+    print("    unsigned char inverse[66];")
+    print("} secp256k1_tests_p521_modinv[] = {")
+    # A stream of its own keeps these vectors independent of the sections above.
+    modinv_rng = Rng("secp256k1/tests/521/modinv")
+    for i in range(16):
+        bits = (521, 520, 497, 496, 435, 373, 311, 257)[i % 8]
+        while True:
+            modulus = (1 << (bits - 1)) | modinv_rng.below(1 << (bits - 1)) | 1
+            x = modinv_rng.below(modulus)
+            try:
+                inverse = pow(x, -1, modulus)
+            except ValueError:
+                continue
+            break
+        print("    {")
+        for field in (b66(x), b66(modulus), b66(inverse)):
+            print("        {")
+            print("\n".join(byte_rows(field, "            ")))
+            print("        },")
+        print("    },")
+    print("};")
     print()
     print("#endif /* SECP256K1_TESTS_VECTORS_P521_H */")
 
