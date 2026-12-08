@@ -653,6 +653,10 @@ def main():
     assert lift_x(1) is not None
     define("RECOVERY_SIGC", byte_array(b66(1) + b66(1)), "The signature (1, 1). The curve has a point with x = 1.")
 
+    # X-only public keys.
+    define("XONLY_CMP_PK1", byte_array(b66(x1)), "The x coordinates of CMP_PK1 and CMP_PK2.")
+    define("XONLY_CMP_PK2", byte_array(b66(x2)))
+
     # Modular inversion.
     def divsteps(modulus, x):
         """The number of divsteps, starting with delta = 1/2, after which g is zero."""
