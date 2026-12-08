@@ -82,6 +82,7 @@ noinst_HEADERS += src/field.h
 noinst_HEADERS += src/field_impl.h
 noinst_HEADERS += src/bench.h
 noinst_HEADERS += src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.h
+noinst_HEADERS += src/wycheproof/ecdsa_secp521r1_sha512_test.h
 noinst_HEADERS += src/tests_arith_vectors_256.h
 noinst_HEADERS += src/tests_arith_vectors_521.h
 noinst_HEADERS += src/tests_vectors_p521.h
@@ -313,6 +314,7 @@ maintainer-clean-local: clean-precomp
 ### Pregenerated test vectors
 ### (see the comments in the previous section for detailed rationale)
 TESTVECTORS = src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.h
+TESTVECTORS += src/wycheproof/ecdsa_secp521r1_sha512_test.h
 TESTVECTORS += src/tests_arith_vectors_256.h
 TESTVECTORS += src/tests_arith_vectors_521.h
 TESTVECTORS += src/tests_vectors_p521.h
@@ -329,6 +331,10 @@ endif
 src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.h:
 	mkdir -p $(@D)
 	python3 $(top_srcdir)/tools/tests_wycheproof_generate_ecdsa.py $(top_srcdir)/src/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json > $@
+
+src/wycheproof/ecdsa_secp521r1_sha512_test.h:
+	mkdir -p $(@D)
+	python3 $(top_srcdir)/tools/tests_wycheproof_generate_ecdsa.py $(top_srcdir)/src/wycheproof/ecdsa_secp521r1_sha512_test.json > $@
 
 src/wycheproof/ecdh_secp256k1_test.h:
 	mkdir -p $(@D)
