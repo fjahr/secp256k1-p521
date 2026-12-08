@@ -859,6 +859,16 @@ SECP256K1_INLINE static void secp256k1_gej_impl_add_ge(secp256k1_gej *r, const s
     secp256k1_fe_negate(&m_alt, &u2, 1);                /* Malt = -X2*Z1^2 (2) */
     secp256k1_fe_mul(&tt, &u1, &m_alt);                 /* tt = -U1*U2 (1) */
     secp256k1_fe_add(&rr, &tt);                         /* rr = R = T^2-U1*U2 (2) */
+#if SECP256K1_CURVE_BITS == 521
+    /* secp521r1 has a = -3, which adds the term a*Z^4 = -3*Z1^4 to R. With it
+     * the case y1 = -y2 and x1 != x2 below is the one in which R is zero as
+     * well, as it is for secp256k1, and the alternate expression for lambda
+     * covers it in the same way. */
+    secp256k1_fe_sqr(&tt, &zz);                         /* tt = Z1^4 (1) */
+    secp256k1_fe_negate(&tt, &tt, 1);                   /* tt = -Z1^4 (2) */
+    secp256k1_fe_mul_int(&tt, 3);                       /* tt = -3*Z1^4 (6) */
+    secp256k1_fe_add(&rr, &tt);                         /* rr = R = T^2-U1*U2-3*Z1^4 (8) */
+#endif
     /* If lambda = R/M = R/0 we have a problem (except in the "trivial"
      * case that Z = z1z2 = 0, and this is special-cased later on). */
     degenerate = secp256k1_fe_normalizes_to_zero(&m);
