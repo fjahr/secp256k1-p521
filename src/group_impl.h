@@ -523,9 +523,24 @@ SECP256K1_INLINE static void secp256k1_gej_impl_double(secp256k1_gej *r, const s
      * Z3 = Y1*Z1
      */
 
+#if SECP256K1_CURVE_BITS == 521
+    /* secp521r1 has a = -3, where secp256k1 has a = 0. The slope of the tangent
+     * gets the term a*Z1^4, so that
+     *   L = (3/2) * (X1^2 - Z1^4) = (3/2) * (X1 - Z1^2) * (X1 + Z1^2).
+     * This costs a multiplication more. Z1 is used before r->z is written,
+     * because r can be a. */
+    secp256k1_fe_sqr(&t, &a->z);           /* T' = Z1^2 (1) */
+    secp256k1_fe_negate(&l, &t, 1);        /* L = -Z1^2 (2) */
+    secp256k1_fe_add(&l, &a->x);           /* L = X1 - Z1^2 (GEJ_X_M+2) */
+    secp256k1_fe_add(&t, &a->x);           /* T' = X1 + Z1^2 (GEJ_X_M+1) */
+    secp256k1_fe_mul(&l, &l, &t);          /* L = X1^2 - Z1^4 (1) */
+    secp256k1_fe_mul(&r->z, &a->z, &a->y); /* Z3 = Y1*Z1 (1) */
+    secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
+#else
     secp256k1_fe_mul(&r->z, &a->z, &a->y); /* Z3 = Y1*Z1 (1) */
     secp256k1_fe_sqr(&s, &a->y);           /* S = Y1^2 (1) */
     secp256k1_fe_sqr(&l, &a->x);           /* L = X1^2 (1) */
+#endif
     secp256k1_fe_mul_int(&l, 3);           /* L = 3*X1^2 (3) */
     secp256k1_fe_half(&l);                 /* L = 3/2*X1^2 (2) */
     secp256k1_fe_negate(&t, &s, 1);        /* T = -S (2) */
