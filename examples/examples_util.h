@@ -38,6 +38,9 @@
 #include <limits.h>
 #include <stdio.h>
 
+/* The size in bytes of a secret key and of a coordinate of the curve that the
+ * library is built for. SECP256K1_CURVE_BITS comes from secp256k1.h. */
+#define CURVE_BYTES ((SECP256K1_CURVE_BITS + 7) / 8)
 
 /* Returns 1 on success, and 0 on failure. */
 static int fill_random(unsigned char* data, size_t size) {

@@ -18,10 +18,10 @@
 #include "examples_util.h"
 
 int main(void) {
-    unsigned char seckey1[32];
-    unsigned char seckey2[32];
-    unsigned char compressed_pubkey1[33];
-    unsigned char compressed_pubkey2[33];
+    unsigned char seckey1[CURVE_BYTES];
+    unsigned char seckey2[CURVE_BYTES];
+    unsigned char compressed_pubkey1[CURVE_BYTES + 1];
+    unsigned char compressed_pubkey2[CURVE_BYTES + 1];
     unsigned char shared_secret1[32];
     unsigned char shared_secret2[32];
     unsigned char randomize[32];
