@@ -31,7 +31,12 @@
 #endif
 
 #define ECMULT_CONST_TABLE_SIZE (1L << (ECMULT_CONST_GROUP_SIZE - 1))
+#if SECP256K1_CURVE_BITS == 521
+/* secp521r1 has no endomorphism, so a whole scalar is processed and not two halves of one. */
+#define ECMULT_CONST_GROUPS ((SECP256K1_CURVE_BITS + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#else
 #define ECMULT_CONST_GROUPS ((129 + ECMULT_CONST_GROUP_SIZE - 1) / ECMULT_CONST_GROUP_SIZE)
+#endif
 #define ECMULT_CONST_BITS (ECMULT_CONST_GROUPS * ECMULT_CONST_GROUP_SIZE)
 
 /** Fill a table 'pre' with precomputed odd multiples of a.
@@ -100,6 +105,86 @@ static void secp256k1_ecmult_const_odd_multiples_table_globalz(secp256k1_ge *pre
     secp256k1_fe_cmov(&(r)->y, &neg_y, negative); \
 } while(0)
 
+#if SECP256K1_CURVE_BITS == 521
+/* For secp521r1 the scalar is not split and K is 2^ECMULT_CONST_BITS - 1 modulo the group order.
+ * See secp256k1_ecmult_const_gej below. */
+#  if ECMULT_CONST_BITS == 525
+/* For GROUP_SIZE = 5. */
+static const secp256k1_scalar secp256k1_ecmult_const_K = SECP256K1_SCALAR_CONST17(
+    0x00000000ul,
+    0x00000000ul, 0x00000000ul, 0x00000000ul, 0x00000000ul,
+    0x00000000ul, 0x00000000ul, 0x00000000ul, 0x0000005aul,
+    0xe79787c4ul, 0x0d069948ul, 0x033feb70ul, 0x8f65a2fcul,
+    0x44a36477ul, 0x663b8514ul, 0x49048e16ul, 0xec79bf6ful
+);
+#  else
+#    error "Unknown ECMULT_CONST_BITS"
+#  endif
+
+static void secp256k1_ecmult_const_gej(secp256k1_gej *r, const secp256k1_ge *a, const secp256k1_scalar *q) {
+    /* This is the signed-digit multiplication of the secp256k1 version further down, without the
+     * endomorphism. With C_l(v, A) = sum((2*v[i] - 1) * 2^i*A, i=0..l-1) as defined there,
+     *
+     *   C_l(v, A) = (2*v - (2^l - 1))*A
+     *
+     * for every v below 2^l. So q*A = C_l(v, A) for v = (q + K)/2 mod n with K = 2^l - 1 mod n.
+     * Here l is ECMULT_CONST_BITS. It is at least the size of the group order, so every value of
+     * v fits. */
+    secp256k1_scalar v;
+    secp256k1_ge pre_a[ECMULT_CONST_TABLE_SIZE];
+    secp256k1_fe global_z, zi, zi2, zi3;
+    int group, i;
+
+    /* We're allowed to be non-constant time in the point, and the code below (in particular,
+     * secp256k1_ecmult_const_odd_multiples_table_globalz) cannot deal with infinity in a
+     * constant-time manner anyway. */
+    if (secp256k1_ge_is_infinity(a)) {
+        secp256k1_gej_set_infinity(r);
+        return;
+    }
+
+    /* Compute v. */
+    secp256k1_scalar_add(&v, q, &secp256k1_ecmult_const_K);
+    secp256k1_scalar_half(&v, &v);
+
+    /* Calculate odd multiples of A. The table is built on an isomorphic curve, on which the
+     * points have one Z denominator. The secp256k1 version runs its doublings on that curve
+     * as well. That is not possible here, because the isomorphic curve has another a than -3,
+     * which the doubling has built in. So the table is moved to the curve itself with one
+     * inversion. */
+    secp256k1_gej_set_ge(r, a);
+    secp256k1_ecmult_const_odd_multiples_table_globalz(pre_a, &global_z, r);
+    secp256k1_fe_inv(&zi, &global_z);
+    secp256k1_fe_sqr(&zi2, &zi);
+    secp256k1_fe_mul(&zi3, &zi2, &zi);
+    for (i = 0; i < ECMULT_CONST_TABLE_SIZE; i++) {
+        secp256k1_fe_mul(&pre_a[i].x, &pre_a[i].x, &zi2);
+        secp256k1_fe_mul(&pre_a[i].y, &pre_a[i].y, &zi3);
+    }
+
+    /* Next, we compute r = C_l(v, A), in groups of ECMULT_CONST_GROUP_SIZE bits from high to low.
+     * ECMULT_CONST_TABLE_GET_GE(&t, pre_a, bits) loads into t a point equal to
+     * C_{ECMULT_CONST_GROUP_SIZE}(bits, A). */
+    for (group = ECMULT_CONST_GROUPS - 1; group >= 0; --group) {
+        /* Using the _var get_bits function is ok here, since it's only variable in offset and count, not in the scalar. */
+        unsigned int bits = secp256k1_scalar_get_bits_var(&v, group * ECMULT_CONST_GROUP_SIZE, ECMULT_CONST_GROUP_SIZE);
+        secp256k1_ge t;
+        int j;
+
+        ECMULT_CONST_TABLE_GET_GE(&t, pre_a, bits);
+        if (group == ECMULT_CONST_GROUPS - 1) {
+            /* Directly set r in the first iteration. */
+            secp256k1_gej_set_ge(r, &t);
+        } else {
+            /* Shift the result so far up. */
+            for (j = 0; j < ECMULT_CONST_GROUP_SIZE; ++j) {
+                secp256k1_gej_double(r, r);
+            }
+            secp256k1_gej_add_ge(r, r, &t);
+        }
+    }
+}
+#else
 /* For K as defined in the comment of secp256k1_ecmult_const, we have several precomputed
  * formulas/constants.
  * - in exhaustive test mode, we give an explicit expression to compute it at compile time: */
@@ -264,6 +349,7 @@ static void secp256k1_ecmult_const_gej(secp256k1_gej *r, const secp256k1_ge *a, 
     /* Map the result back to the secp256k1 curve from the isomorphic curve. */
     secp256k1_fe_mul(&r->z, &r->z, &global_z);
 }
+#endif
 
 SECP256K1_INLINE static void secp256k1_ecmult_const_ge(secp256k1_ge *r, const secp256k1_ge *a, const secp256k1_scalar *q) {
     secp256k1_gej rj;
@@ -274,6 +360,40 @@ SECP256K1_INLINE static void secp256k1_ecmult_const_ge(secp256k1_ge *r, const se
     secp256k1_gej_clear(&rj);
 }
 
+#if SECP256K1_CURVE_BITS == 521
+static int secp256k1_ecmult_const_xonly(secp256k1_fe* r, const secp256k1_fe *n, const secp256k1_fe *d, const secp256k1_scalar *q, int known_on_curve) {
+    /* The secp256k1 version further down avoids the square root for y by moving to a curve
+     * that is isomorphic to secp256k1 or to its twist. For secp521r1 that curve has another a
+     * than -3, which the doubling has built in. This version computes y. */
+    secp256k1_fe x, y2;
+    secp256k1_ge p;
+
+    if (d) {
+        VERIFY_CHECK(!secp256k1_fe_normalizes_to_zero(d));
+        secp256k1_fe_inv(&x, d);
+        secp256k1_fe_mul(&x, &x, n);
+    } else {
+        x = *n;
+        secp256k1_fe_normalize_weak(&x);
+    }
+    secp256k1_ge_curve_rhs(&y2, &x);
+    if (!secp256k1_fe_sqrt(&p.y, &y2)) {
+        /* The x coordinate is not on the curve. */
+        VERIFY_CHECK(!known_on_curve);
+        (void)known_on_curve;
+        return 0;
+    }
+    p.x = x;
+    p.infinity = 0;
+
+    VERIFY_CHECK(!secp256k1_scalar_is_zero(q));
+    secp256k1_ecmult_const_ge(&p, &p, q);
+    VERIFY_CHECK(!secp256k1_ge_is_infinity(&p));
+    *r = p.x;
+    secp256k1_ge_clear(&p);
+    return 1;
+}
+#else
 static int secp256k1_ecmult_const_xonly(secp256k1_fe* r, const secp256k1_fe *n, const secp256k1_fe *d, const secp256k1_scalar *q, int known_on_curve) {
 
     /* This algorithm is a generalization of Peter Dettman's technique for
@@ -411,5 +531,6 @@ static int secp256k1_ecmult_const_xonly(secp256k1_fe* r, const secp256k1_fe *n, 
 
     return 1;
 }
+#endif
 
 #endif /* SECP256K1_ECMULT_CONST_IMPL_H */
