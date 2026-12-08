@@ -25,3 +25,27 @@ print("  2^521 / 2^(8*62)         = %d" % (2^521 // 2^496))
 print()
 print("Square root exponent, used in src/field_p521_impl.h:")
 print("  (p+1)/4                  = 2^%d" % E.valuation(2))
+print()
+
+def limbs64(v, n):
+    """v as n 64-bit limbs in C syntax, least significant limb first."""
+    return ["0x%016XULL" % ((int(v) >> (64 * i)) & (2^64 - 1)) for i in range(n)]
+
+def limbs62(v):
+    """v as nine limbs of 62 bits in C syntax, least significant limb first."""
+    return ["0x%XLL" % ((int(v) >> (62 * i)) & (2^62 - 1)) for i in range(9)]
+
+assert 2^520 < N < 2^521
+print("Group order, used in src/scalar_9x64_impl.h:")
+print("  n in 64-bit limbs, SECP256K1_N_0 to SECP256K1_N_8:")
+for limb in limbs64(N, 9):
+    print("    " + limb)
+print("  2^521 - n has %d bits. In 64-bit limbs, the values of SECP256K1_N_C_0 to SECP256K1_N_C_4:" % (2^521 - N).nbits())
+for limb in limbs64(2^521 - N, 5):
+    print("    " + limb)
+print("  n/2 rounded down in 64-bit limbs, SECP256K1_N_H_0 to SECP256K1_N_H_8:")
+for limb in limbs64(N // 2, 9):
+    print("    " + limb)
+print("  n in limbs of 62 bits:")
+print("    " + ", ".join(limbs62(N)))
+print("  n^-1 mod 2^62            = 0x%X" % inverse_mod(N, 2^62))
