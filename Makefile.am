@@ -322,6 +322,7 @@ TESTVECTORS += src/tests_vectors_p521.h
 
 if ENABLE_MODULE_SILENTPAYMENTS
 TESTVECTORS += src/modules/silentpayments/vectors.h
+TESTVECTORS += src/modules/silentpayments/vectors_p521.h
 endif
 
 if ENABLE_MODULE_ECDH
@@ -348,6 +349,10 @@ src/wycheproof/ecdh_secp521r1_test.h:
 src/modules/silentpayments/vectors.h:
 	mkdir -p $(@D)
 	python3 $(top_srcdir)/tools/tests_silentpayments_generate.py $(top_srcdir)/src/modules/silentpayments/bip352_send_and_receive_test_vectors.json > $@
+
+src/modules/silentpayments/vectors_p521.h:
+	mkdir -p $(@D)
+	python3 $(top_srcdir)/tools/tests_silentpayments_p521_generate.py $(top_srcdir)/src/modules/silentpayments/bip352_send_and_receive_test_vectors.json > $@
 
 src/tests_arith_vectors_256.h:
 	mkdir -p $(@D)
