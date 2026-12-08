@@ -53,7 +53,7 @@ for i in range(num_groups):
         msg_offset = offset_msg_running
         # check for repeated msg
         if msg not in cache_msgs:
-            if num_vectors != 0 and msg_size != 0:
+            if messages and msg_size != 0:
                 messages += ",\n  "
             cache_msgs[msg] = offset_msg_running
             messages += msg
@@ -81,7 +81,7 @@ for i in range(num_groups):
         if new_msg:
             offset_msg_running += msg_size
         if new_pk:
-            offset_pk_running += 65
+            offset_pk_running += len(public_key['uncompressed']) // 2
         offset_sig += sig_size
         num_vectors += 1
 
