@@ -86,6 +86,10 @@ int main(void) {
     for (i = 0; i < CURVE_BYTES; i++) {
         key[i] = i + 65;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key is a number below the group order, whose first byte is 1. */
+    key[0] = 1;
+#endif
 
     run_tests(ctx, key);
 
@@ -196,6 +200,11 @@ static void run_tests(secp256k1_context *ctx, unsigned char *key) {
     SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
     CHECK(ret == 1);
 
+#if SECP256K1_CURVE_BITS == 521
+    /* The ECDH secret is in the first bytes of msg by now. A tweak is a number
+     * below the group order, whose first byte is 1. */
+    msg[0] &= 0x01;
+#endif
     SECP256K1_CHECKMEM_UNDEFINE(key, CURVE_BYTES);
     SECP256K1_CHECKMEM_UNDEFINE(msg, CURVE_BYTES);
     ret = secp256k1_ec_seckey_tweak_add(ctx, key, msg);
