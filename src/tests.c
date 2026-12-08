@@ -8662,6 +8662,7 @@ static const struct tf_test_entry tests_ecdsa[] = {
 #if SECP256K1_CURVE_BITS == 521
     CASE(ecdsa_p521_known_answers),
     CASE(ecdsa_p521_der_lengths),
+    CASE(ecdsa_p521_wycheproof),
 #endif
 #if SECP256K1_CURVE_BITS == 256
     CASE(ecdsa_wycheproof),

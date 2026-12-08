@@ -172,6 +172,41 @@ static void run_ecdsa_p521_der_lengths(void) {
     }
 }
 
+/* Checks the verification against the Wycheproof vectors of secp521r1 with
+ * SHA-512. The vectors accept both signs of s, so the signature is normalized
+ * before the verification, which only accepts the lower one. */
+static void run_ecdsa_p521_wycheproof(void) {
+    #include "wycheproof/ecdsa_secp521r1_sha512_test.h"
+
+    int t;
+    const secp256k1_hash_ctx *hash_ctx = &CTX->hash_ctx;
+    for (t = 0; t < SECP256K1_ECDSA_WYCHEPROOF_NUMBER_TESTVECTORS; t++) {
+        secp256k1_ecdsa_signature signature;
+        secp256k1_sha512 hasher;
+        secp256k1_pubkey pubkey;
+        const unsigned char *msg, *sig, *pk;
+        /* The hash of the message is the number that SHA-512 returns. */
+        unsigned char out[66] = {0};
+        int actual_verify = 0;
+
+        memset(&pubkey, 0, sizeof(pubkey));
+        pk = &wycheproof_ecdsa_public_keys[testvectors[t].pk_offset];
+        CHECK(secp256k1_ec_pubkey_parse(CTX, &pubkey, pk, 133) == 1);
+
+        secp256k1_sha512_initialize(&hasher);
+        msg = &wycheproof_ecdsa_messages[testvectors[t].msg_offset];
+        secp256k1_sha512_write(hash_ctx, &hasher, msg, testvectors[t].msg_len);
+        secp256k1_sha512_finalize(hash_ctx, &hasher, out + 2);
+
+        sig = &wycheproof_ecdsa_signatures[testvectors[t].sig_offset];
+        if (secp256k1_ecdsa_signature_parse_der(CTX, &signature, sig, testvectors[t].sig_len) == 1) {
+            secp256k1_ecdsa_signature_normalize(CTX, &signature, &signature);
+            actual_verify = secp256k1_ecdsa_verify(CTX, &signature, out, &pubkey);
+        }
+        CHECK(testvectors[t].expected_verify == actual_verify);
+    }
+}
+
 #ifdef ENABLE_MODULE_ECDH
 /* Checks ECDH with the default hash function against known answers. */
 static void test_ecdh_p521_known_answers(void) {
