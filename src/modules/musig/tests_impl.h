@@ -1258,6 +1258,10 @@ static void musig_nonce_gen_counter_test(void) {
     }
 }
 
+#if SECP256K1_CURVE_BITS == 521
+#include "tests_p521_impl.h"
+#endif
+
 /* --- Test registry --- */
 REPEAT_TEST(musig_simple_test)
 /* Run multiple times to ensure that pk and nonce have different y parities */
@@ -1282,6 +1286,9 @@ static const struct tf_test_entry tests_musig[] = {
     CASE1(musig_test_static_nonce_gen_counter),
 #endif
     CASE1(musig_nonce_gen_counter_test),
+#if SECP256K1_CURVE_BITS == 521
+    CASE1(musig_p521_known_answers),
+#endif
 };
 
 #endif

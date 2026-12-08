@@ -6,8 +6,9 @@
 #ifndef SECP256K1_MODULE_MUSIG_MAIN_H
 #define SECP256K1_MODULE_MUSIG_MAIN_H
 
-#if SECP256K1_CURVE_BITS != 256
-#error "The musig module is not implemented for this curve yet"
+#if SECP256K1_CURVE_BITS == 521
+#include "../../hash.h"
+#include "main_p521_impl.h"
 #endif
 
 #include "keyagg_impl.h"

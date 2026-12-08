@@ -44,6 +44,11 @@ static int create_keypair(const secp256k1_context* ctx, struct signer_secrets *s
         printf("Failed to generate randomness\n");
         return 0;
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key of secp521r1 is a number below 2^521, so the 7 highest bits
+     * of its 66 bytes are zero. */
+    seckey[0] &= 0x01;
+#endif
     /* Try to create a keypair with a valid context. This only fails if the
      * secret key is zero or out of range (greater than secp256k1's order). Note
      * that the probability of this occurring is negligible with a properly
@@ -65,10 +70,20 @@ static int tweak(const secp256k1_context* ctx, secp256k1_xonly_pubkey *agg_pk, s
     secp256k1_pubkey output_pk;
     /* For BIP 32 tweaking the plain_tweak is set to a hash as defined in BIP
      * 32. */
+#if SECP256K1_CURVE_BITS == 521
+    /* A tweak of secp521r1 is a number below 2^521, so the 7 highest bits of
+     * its 66 bytes are zero. Here the text follows a zero byte. */
+    unsigned char plain_tweak[CURVE_BYTES] = "\0this could be a BIP32 tweak....";
+#else
     unsigned char plain_tweak[CURVE_BYTES] = "this could be a BIP32 tweak....";
+#endif
     /* For Taproot tweaking the xonly_tweak is set to the TapTweak hash as
      * defined in BIP 341 */
+#if SECP256K1_CURVE_BITS == 521
+    unsigned char xonly_tweak[CURVE_BYTES] = "\0this could be a Taproot tweak..";
+#else
     unsigned char xonly_tweak[CURVE_BYTES] = "this could be a Taproot tweak..";
+#endif
 
 
     /* Plain tweaking which, for example, allows deriving multiple child
