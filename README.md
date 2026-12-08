@@ -1,3 +1,8 @@
+> This is secp256k1-p521, an experimental stack of commits on top of libsecp256k1
+> that adds secp521r1 as a second build target. See
+> [doc/secp256k1-p521.md](doc/secp256k1-p521.md). Everything below is the upstream
+> README.
+
 libsecp256k1
 ============
 
