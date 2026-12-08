@@ -144,7 +144,14 @@ static void test_ecdsa_recovery_end_to_end_internal(void) {
     CHECK(memcmp(&pubkey, &recpubkey, sizeof(pubkey)) == 0);
     /* Serialize/destroy/parse signature and verify again. */
     CHECK(secp256k1_ecdsa_recoverable_signature_serialize_compact(CTX, sig, &recid, &rsignature[4]) == 1);
+#if SECP256K1_CURVE_BITS == 521
+    /* The highest bytes of r and s are 0 or 1. Any other value is above the
+     * group order and does not parse, so the change goes to another byte of
+     * r or s. */
+    sig[testrand_int(2) * SECP256K1_SCALAR_BYTES + 1 + testrand_int(SECP256K1_SCALAR_BYTES - 1)] += 1 + testrand_int(255);
+#else
     sig[testrand_bits(6)] += 1 + testrand_int(255);
+#endif
     CHECK(secp256k1_ecdsa_recoverable_signature_parse_compact(CTX, &rsignature[4], sig, recid) == 1);
     CHECK(secp256k1_ecdsa_recoverable_signature_convert(CTX, &signature[4], &rsignature[4]) == 1);
     CHECK(secp256k1_ecdsa_verify(CTX, &signature[4], message, &pubkey) == 0);
@@ -155,6 +162,10 @@ static void test_ecdsa_recovery_end_to_end_internal(void) {
 
 /* Tests several edge cases. */
 static void test_ecdsa_recovery_edge_cases(void) {
+#if SECP256K1_CURVE_BITS == 521
+    const unsigned char msg32[SECP256K1_SCALAR_BYTES] = SECP256K1_TESTS_P521_RECOVERY_MSG;
+    const unsigned char sig64[2 * SECP256K1_SCALAR_BYTES] = SECP256K1_TESTS_P521_RECOVERY_SIG_KEY0;
+#else
     const unsigned char msg32[32] = {
         'T', 'h', 'i', 's', ' ', 'i', 's', ' ',
         'a', ' ', 'v', 'e', 'r', 'y', ' ', 's',
@@ -173,7 +184,11 @@ static void test_ecdsa_recovery_edge_cases(void) {
         0x7D, 0xD7, 0x3E, 0x38, 0x7E, 0xE4, 0xFC, 0x86,
         0x6E, 0x1B, 0xE8, 0xEC, 0xC7, 0xDD, 0x95, 0x57
     };
+#endif
     secp256k1_pubkey pubkey;
+#if SECP256K1_CURVE_BITS == 521
+    const unsigned char sigb64[2 * SECP256K1_SCALAR_BYTES] = SECP256K1_TESTS_P521_RECOVERY_SIGB;
+#else
     /* signature (r,s) = (4,4), which can be recovered with all 4 recids. */
     const unsigned char sigb64[64] = {
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -185,6 +200,7 @@ static void test_ecdsa_recovery_edge_cases(void) {
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04,
     };
+#endif
     secp256k1_pubkey pubkeyb;
     secp256k1_ecdsa_recoverable_signature rsig;
     secp256k1_ecdsa_signature sig;
@@ -202,10 +218,21 @@ static void test_ecdsa_recovery_edge_cases(void) {
     for (recid = 0; recid < 4; recid++) {
         int i;
         int recid2;
+#if SECP256K1_CURVE_BITS == 521
+        unsigned char sigbder[8] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER;
+#else
         /* (4,4) encoded in DER. */
         unsigned char sigbder[8] = {0x30, 0x06, 0x02, 0x01, 0x04, 0x02, 0x01, 0x04};
+#endif
         unsigned char sigcder_zr[7] = {0x30, 0x05, 0x02, 0x00, 0x02, 0x01, 0x01};
         unsigned char sigcder_zs[7] = {0x30, 0x05, 0x02, 0x01, 0x01, 0x02, 0x00};
+#if SECP256K1_CURVE_BITS == 521
+        unsigned char sigbderalt1[] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER_ALT1;
+        unsigned char sigbderalt2[] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER_ALT2;
+        unsigned char sigbderalt3[] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER_ALT3;
+        unsigned char sigbderalt4[] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER_ALT4;
+        unsigned char sigbderlong[] = SECP256K1_TESTS_P521_RECOVERY_SIGB_DER_LONG;
+#else
         unsigned char sigbderalt1[39] = {
             0x30, 0x25, 0x02, 0x20, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -242,6 +269,7 @@ static void test_ecdsa_recovery_edge_cases(void) {
             0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E,
             0x8C, 0xD0, 0x36, 0x41, 0x45, 0x02, 0x01, 0x04
         };
+#endif
         CHECK(secp256k1_ecdsa_recoverable_signature_parse_compact(CTX, &rsig, sigb64, recid) == 1);
         CHECK(secp256k1_ecdsa_recover(CTX, &pubkeyb, &rsig, msg32) == 1);
         CHECK(secp256k1_ecdsa_signature_parse_der(CTX, &sig, sigbder, sizeof(sigbder)) == 1);
@@ -295,6 +323,9 @@ static void test_ecdsa_recovery_edge_cases(void) {
     {
         /* (1,1) encoded in DER. */
         unsigned char sigcder[8] = {0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01};
+#if SECP256K1_CURVE_BITS == 521
+        unsigned char sigc64[2 * SECP256K1_SCALAR_BYTES] = SECP256K1_TESTS_P521_RECOVERY_SIGC;
+#else
         unsigned char sigc64[64] = {
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -305,6 +336,7 @@ static void test_ecdsa_recovery_edge_cases(void) {
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
         };
+#endif
         secp256k1_pubkey pubkeyc;
         CHECK(secp256k1_ecdsa_recoverable_signature_parse_compact(CTX, &rsig, sigc64, 0) == 1);
         CHECK(secp256k1_ecdsa_recover(CTX, &pubkeyc, &rsig, msg32) == 1);
