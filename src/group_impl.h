@@ -1093,6 +1093,22 @@ static int secp256k1_ge_x_frac_on_curve_var(const secp256k1_fe *xn, const secp25
     return secp256k1_ge_impl_x_frac_on_curve_var(xn, xd);
 }
 
+#if SECP256K1_CURVE_BITS == 521
+/* A stored field element of secp521r1 takes 72 bytes, of which 66 hold the
+ * value. The two functions below write and read the coordinates as bytes, so
+ * that a point takes two serialized field elements as for secp256k1. */
+SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
+    secp256k1_fe x, y;
+
+    VERIFY_CHECK(!a->infinity);
+    x = a->x;
+    y = a->y;
+    secp256k1_fe_normalize(&x);
+    secp256k1_fe_normalize(&y);
+    secp256k1_fe_get_b32(buf, &x);
+    secp256k1_fe_get_b32(buf + SECP256K1_FE_BYTES, &y);
+}
+#else
 SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     secp256k1_ge_storage s;
     /* We require that the secp256k1_ge_storage type is exactly as large as two
@@ -1105,11 +1121,23 @@ SECP256K1_INLINE static void secp256k1_ge_impl_to_bytes(unsigned char *buf, cons
     secp256k1_ge_to_storage(&s, a);
     memcpy(buf, &s, 2 * SECP256K1_FE_BYTES);
 }
+#endif
 static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     SECP256K1_GE_VERIFY(a);
     secp256k1_ge_impl_to_bytes(buf, a);
 }
 
+#if SECP256K1_CURVE_BITS == 521
+SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
+    secp256k1_fe x, y;
+
+    secp256k1_fe_set_b32_mod(&x, buf);
+    secp256k1_fe_set_b32_mod(&y, buf + SECP256K1_FE_BYTES);
+    secp256k1_fe_normalize(&x);
+    secp256k1_fe_normalize(&y);
+    secp256k1_ge_set_xy(r, &x, &y);
+}
+#else
 SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     secp256k1_ge_storage s;
 
@@ -1117,6 +1145,7 @@ SECP256K1_INLINE static void secp256k1_ge_impl_from_bytes(secp256k1_ge *r, const
     memcpy(&s, buf, 2 * SECP256K1_FE_BYTES);
     secp256k1_ge_from_storage(r, &s);
 }
+#endif
 static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     secp256k1_ge_impl_from_bytes(r, buf);
     SECP256K1_GE_VERIFY(r);
