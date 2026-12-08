@@ -48,7 +48,13 @@ static void test_xonly_pubkey(void) {
 
     /* Choose a secret key such that pubkey and xonly_pubkey are each others
      * negation. */
+#if SECP256K1_CURVE_BITS == 521
+    /* A first byte of 2 gives a number above the group order. The public key
+     * of 2^520 + 2 has an odd y. */
+    sk[SECP256K1_SCALAR_BYTES - 1] = 2;
+#else
     sk[0] = 2;
+#endif
     CHECK(secp256k1_ec_pubkey_create(CTX, &pk, sk) == 1);
     CHECK(secp256k1_xonly_pubkey_from_pubkey(CTX, &xonly_pk, &pk_parity, &pk) == 1);
     CHECK(memcmp(&xonly_pk, &pk, sizeof(xonly_pk)) != 0);
@@ -88,8 +94,17 @@ static void test_xonly_pubkey(void) {
     CHECK(secp256k1_xonly_pubkey_parse(CTX, &xonly_pk, ones32) == 0);
     CHECK(memcmp(&xonly_pk, zeros64, sizeof(xonly_pk)) == 0);
     memset(&xonly_pk, 1, sizeof(xonly_pk));
+#if SECP256K1_CURVE_BITS == 521
+    {
+        /* secp521r1 has a point with x-coordinate 0. It has none with 3. */
+        unsigned char three[SECP256K1_FE_BYTES] = { 0 };
+        three[SECP256K1_FE_BYTES - 1] = 3;
+        CHECK(secp256k1_xonly_pubkey_parse(CTX, &xonly_pk, three) == 0);
+    }
+#else
     /* There's no point with x-coordinate 0 on secp256k1 */
     CHECK(secp256k1_xonly_pubkey_parse(CTX, &xonly_pk, zeros64) == 0);
+#endif
     CHECK(memcmp(&xonly_pk, zeros64, sizeof(xonly_pk)) == 0);
     /* If a random 32-byte string can not be parsed with ec_pubkey_parse
      * (because interpreted as X coordinate it does not correspond to a point on
@@ -97,6 +112,11 @@ static void test_xonly_pubkey(void) {
     for (i = 0; i < COUNT; i++) {
         unsigned char rand33[SECP256K1_FE_BYTES + 1];
         testrand_bytes(&rand33[1], SECP256K1_FE_BYTES);
+#if SECP256K1_CURVE_BITS == 521
+        /* Keep the number below 2^521, so that about half of the tries give an
+         * x coordinate of the curve. */
+        rand33[1] &= 0x01;
+#endif
         rand33[0] = SECP256K1_TAG_PUBKEY_EVEN;
         if (!secp256k1_ec_pubkey_parse(CTX, &pk, rand33, SECP256K1_FE_BYTES + 1)) {
             memset(&xonly_pk, 1, sizeof(xonly_pk));
@@ -109,6 +129,10 @@ static void test_xonly_pubkey(void) {
 }
 
 static void test_xonly_pubkey_comparison(void) {
+#if SECP256K1_CURVE_BITS == 521
+    unsigned char pk1_ser[SECP256K1_FE_BYTES] = SECP256K1_TESTS_P521_XONLY_CMP_PK1;
+    const unsigned char pk2_ser[SECP256K1_FE_BYTES] = SECP256K1_TESTS_P521_XONLY_CMP_PK2;
+#else
     unsigned char pk1_ser[32] = {
         0x58, 0x84, 0xb3, 0xa2, 0x4b, 0x97, 0x37, 0x88, 0x92, 0x38, 0xa6, 0x26, 0x62, 0x52, 0x35, 0x11,
         0xd0, 0x9a, 0xa1, 0x1b, 0x80, 0x0b, 0x5e, 0x93, 0x80, 0x26, 0x11, 0xef, 0x67, 0x4b, 0xd9, 0x23
@@ -117,6 +141,7 @@ static void test_xonly_pubkey_comparison(void) {
         0xde, 0x36, 0x0e, 0x87, 0x59, 0x8f, 0x3c, 0x01, 0x36, 0x2a, 0x2a, 0xb8, 0xc6, 0xf4, 0x5e, 0x4d,
         0xb2, 0xc2, 0xd5, 0x03, 0xa7, 0xf9, 0xf1, 0x4f, 0xa8, 0xfa, 0x95, 0xa8, 0xe9, 0x69, 0x76, 0x1c
     };
+#endif
     secp256k1_xonly_pubkey pk1;
     secp256k1_xonly_pubkey pk2;
 
@@ -139,6 +164,17 @@ static void test_xonly_pubkey_comparison(void) {
         secp256k1_context_set_illegal_callback(CTX, NULL, NULL);
     }
     CHECK_ILLEGAL_VOID(CTX, CHECK(secp256k1_xonly_pubkey_cmp(CTX, &pk2, &pk1) > 0));
+#if SECP256K1_CURVE_BITS == 521
+    {
+        /* secp521r1 has a point with x = 0, whose key serializes as all zeros.
+         * The illegal pubkey is less than that key as well. */
+        unsigned char zeros[SECP256K1_FE_BYTES] = { 0 };
+        CHECK(secp256k1_xonly_pubkey_parse(CTX, &pk2, zeros) == 1);
+        CHECK_ILLEGAL_VOID(CTX, CHECK(secp256k1_xonly_pubkey_cmp(CTX, &pk1, &pk2) < 0));
+        CHECK_ILLEGAL_VOID(CTX, CHECK(secp256k1_xonly_pubkey_cmp(CTX, &pk2, &pk1) > 0));
+        CHECK(secp256k1_xonly_pubkey_cmp(CTX, &pk2, &pk2) == 0);
+    }
+#endif
 }
 
 static void test_xonly_pubkey_tweak(void) {
@@ -263,6 +299,10 @@ static void test_xonly_pubkey_tweak_recursive(void) {
     for (i = 0; i < N_PUBKEYS - 1; i++) {
         secp256k1_xonly_pubkey xonly_pk;
         memset(tweak[i], i + 1, sizeof(tweak[i]));
+#if SECP256K1_CURVE_BITS == 521
+        /* A tweak is a number below the group order, whose first byte is 1. */
+        tweak[i][0] = 0;
+#endif
         CHECK(secp256k1_xonly_pubkey_from_pubkey(CTX, &xonly_pk, NULL, &pk[i]) == 1);
         CHECK(secp256k1_xonly_pubkey_tweak_add(CTX, &pk[i + 1], &xonly_pk, tweak[i]) == 1);
     }

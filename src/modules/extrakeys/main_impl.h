@@ -7,10 +7,6 @@
 #ifndef SECP256K1_MODULE_EXTRAKEYS_MAIN_H
 #define SECP256K1_MODULE_EXTRAKEYS_MAIN_H
 
-#if SECP256K1_CURVE_BITS != 256
-#error "The extrakeys module is not implemented for this curve yet"
-#endif
-
 #include "../../../include/secp256k1.h"
 #include "../../../include/secp256k1_extrakeys.h"
 #include "../../util.h"
@@ -71,6 +67,9 @@ int secp256k1_xonly_pubkey_cmp(const secp256k1_context* ctx, const secp256k1_xon
     unsigned char out[2][SECP256K1_FE_BYTES];
     const secp256k1_xonly_pubkey* pk[2];
     int i;
+#if SECP256K1_CURVE_BITS == 521
+    int invalid[2] = {0, 0};
+#endif
 
     VERIFY_CHECK(ctx != NULL);
     pk[0] = pk0; pk[1] = pk1;
@@ -88,8 +87,18 @@ int secp256k1_xonly_pubkey_cmp(const secp256k1_context* ctx, const secp256k1_xon
              * test it and writing a VERIFY_CHECK is more complex than
              * explicitly memsetting (again). */
             memset(out[i], 0, sizeof(out[i]));
+#if SECP256K1_CURVE_BITS == 521
+            invalid[i] = 1;
+#endif
         }
     }
+#if SECP256K1_CURVE_BITS == 521
+    /* The point with x = 0 is on secp521r1, and its key serializes as all
+     * zeros as well. A NULL or invalid key has to be less than that one too. */
+    if (invalid[0] != invalid[1]) {
+        return invalid[1] - invalid[0];
+    }
+#endif
     return memcmp(out[0], out[1], sizeof(out[1]));
 }
 
