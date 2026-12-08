@@ -4,30 +4,42 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
-#ifndef SECP256K1_SCALAR_REPR_IMPL_H
-#define SECP256K1_SCALAR_REPR_IMPL_H
+#ifndef SECP256K1_SCALAR_9X64_REPR_IMPL_H
+#define SECP256K1_SCALAR_9X64_REPR_IMPL_H
 
 #include "checkmem.h"
 #include "int128.h"
 #include "modinv64_impl.h"
 #include "util.h"
 
-/* Limbs of the secp256k1 order. */
-#define SECP256K1_N_0 ((uint64_t)0xBFD25E8CD0364141ULL)
-#define SECP256K1_N_1 ((uint64_t)0xBAAEDCE6AF48A03BULL)
-#define SECP256K1_N_2 ((uint64_t)0xFFFFFFFFFFFFFFFEULL)
-#define SECP256K1_N_3 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+/* Limbs of the order of secp521r1. The top limb has 9 bits. */
+#define SECP256K1_N_0 ((uint64_t)0xBB6FB71E91386409ULL)
+#define SECP256K1_N_1 ((uint64_t)0x3BB5C9B8899C47AEULL)
+#define SECP256K1_N_2 ((uint64_t)0x7FCC0148F709A5D0ULL)
+#define SECP256K1_N_3 ((uint64_t)0x51868783BF2F966BULL)
+#define SECP256K1_N_4 ((uint64_t)0xFFFFFFFFFFFFFFFAULL)
+#define SECP256K1_N_5 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_6 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_7 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_8 ((uint64_t)0x00000000000001FFULL)
 
-/* Limbs of 2^256 minus the secp256k1 order. */
+/* Limbs of 2^521 minus the order. */
 #define SECP256K1_N_C_0 (~SECP256K1_N_0 + 1)
 #define SECP256K1_N_C_1 (~SECP256K1_N_1)
-#define SECP256K1_N_C_2 (1)
+#define SECP256K1_N_C_2 (~SECP256K1_N_2)
+#define SECP256K1_N_C_3 (~SECP256K1_N_3)
+#define SECP256K1_N_C_4 (~SECP256K1_N_4)
 
-/* Limbs of half the secp256k1 order. */
-#define SECP256K1_N_H_0 ((uint64_t)0xDFE92F46681B20A0ULL)
-#define SECP256K1_N_H_1 ((uint64_t)0x5D576E7357A4501DULL)
-#define SECP256K1_N_H_2 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
-#define SECP256K1_N_H_3 ((uint64_t)0x7FFFFFFFFFFFFFFFULL)
+/* Limbs of half the order. */
+#define SECP256K1_N_H_0 ((uint64_t)0x5DB7DB8F489C3204ULL)
+#define SECP256K1_N_H_1 ((uint64_t)0x1DDAE4DC44CE23D7ULL)
+#define SECP256K1_N_H_2 ((uint64_t)0xBFE600A47B84D2E8ULL)
+#define SECP256K1_N_H_3 ((uint64_t)0x28C343C1DF97CB35ULL)
+#define SECP256K1_N_H_4 ((uint64_t)0xFFFFFFFFFFFFFFFDULL)
+#define SECP256K1_N_H_5 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_H_6 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_H_7 ((uint64_t)0xFFFFFFFFFFFFFFFFULL)
+#define SECP256K1_N_H_8 ((uint64_t)0x00000000000000FFULL)
 
 SECP256K1_INLINE static void secp256k1_scalar_set_int(secp256k1_scalar *r, unsigned int v) {
     r->d[0] = v;
@@ -64,10 +76,19 @@ SECP256K1_INLINE static uint32_t secp256k1_scalar_get_bits_var(const secp256k1_s
 SECP256K1_INLINE static int secp256k1_scalar_check_overflow(const secp256k1_scalar *a) {
     int yes = 0;
     int no = 0;
-    no |= (a->d[3] < SECP256K1_N_3); /* No need for a > check. */
-    no |= (a->d[2] < SECP256K1_N_2);
+    /* The top limb of the order has 9 bits, so the top limb of a can be larger. */
+    no |= (a->d[8] < SECP256K1_N_8);
+    yes |= (a->d[8] > SECP256K1_N_8) & ~no;
+    no |= (a->d[7] < SECP256K1_N_7) & ~yes; /* No need for a > check. */
+    no |= (a->d[6] < SECP256K1_N_6) & ~yes; /* No need for a > check. */
+    no |= (a->d[5] < SECP256K1_N_5) & ~yes; /* No need for a > check. */
+    no |= (a->d[4] < SECP256K1_N_4) & ~yes;
+    yes |= (a->d[4] > SECP256K1_N_4) & ~no;
+    no |= (a->d[3] < SECP256K1_N_3) & ~yes;
+    yes |= (a->d[3] > SECP256K1_N_3) & ~no;
+    no |= (a->d[2] < SECP256K1_N_2) & ~yes;
     yes |= (a->d[2] > SECP256K1_N_2) & ~no;
-    no |= (a->d[1] < SECP256K1_N_1);
+    no |= (a->d[1] < SECP256K1_N_1) & ~yes;
     yes |= (a->d[1] > SECP256K1_N_1) & ~no;
     yes |= (a->d[0] >= SECP256K1_N_0) & ~no;
     return yes;
@@ -77,6 +98,7 @@ SECP256K1_INLINE static int secp256k1_scalar_reduce(secp256k1_scalar *r, unsigne
     secp256k1_uint128 t;
     VERIFY_CHECK(overflow <= 1);
 
+    /* Subtracting the order is adding 2^521 minus the order and subtracting 2^521. */
     secp256k1_u128_from_u64(&t, r->d[0]);
     secp256k1_u128_accum_u64(&t, overflow * SECP256K1_N_C_0);
     r->d[0] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
@@ -87,7 +109,19 @@ SECP256K1_INLINE static int secp256k1_scalar_reduce(secp256k1_scalar *r, unsigne
     secp256k1_u128_accum_u64(&t, overflow * SECP256K1_N_C_2);
     r->d[2] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
     secp256k1_u128_accum_u64(&t, r->d[3]);
-    r->d[3] = secp256k1_u128_to_u64(&t);
+    secp256k1_u128_accum_u64(&t, overflow * SECP256K1_N_C_3);
+    r->d[3] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[4]);
+    secp256k1_u128_accum_u64(&t, overflow * SECP256K1_N_C_4);
+    r->d[4] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[5]);
+    r->d[5] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[6]);
+    r->d[6] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[7]);
+    r->d[7] = secp256k1_u128_to_u64(&t); secp256k1_u128_rshift(&t, 64);
+    secp256k1_u128_accum_u64(&t, r->d[8]);
+    r->d[8] = secp256k1_u128_to_u64(&t) - ((uint64_t)overflow << 9);
 
     SECP256K1_SCALAR_VERIFY(r);
     return overflow;
@@ -246,9 +280,17 @@ static int secp256k1_scalar_is_high(const secp256k1_scalar *a) {
     int no = 0;
     SECP256K1_SCALAR_VERIFY(a);
 
-    no |= (a->d[3] < SECP256K1_N_H_3);
+    no |= (a->d[8] < SECP256K1_N_H_8);
+    yes |= (a->d[8] > SECP256K1_N_H_8) & ~no;
+    no |= (a->d[7] < SECP256K1_N_H_7) & ~yes; /* No need for a > check. */
+    no |= (a->d[6] < SECP256K1_N_H_6) & ~yes; /* No need for a > check. */
+    no |= (a->d[5] < SECP256K1_N_H_5) & ~yes; /* No need for a > check. */
+    no |= (a->d[4] < SECP256K1_N_H_4) & ~yes;
+    yes |= (a->d[4] > SECP256K1_N_H_4) & ~no;
+    no |= (a->d[3] < SECP256K1_N_H_3) & ~yes;
     yes |= (a->d[3] > SECP256K1_N_H_3) & ~no;
-    no |= (a->d[2] < SECP256K1_N_H_2) & ~yes; /* No need for a > check. */
+    no |= (a->d[2] < SECP256K1_N_H_2) & ~yes;
+    yes |= (a->d[2] > SECP256K1_N_H_2) & ~no;
     no |= (a->d[1] < SECP256K1_N_H_1) & ~yes;
     yes |= (a->d[1] > SECP256K1_N_H_1) & ~no;
     yes |= (a->d[0] > SECP256K1_N_H_0) & ~no;
@@ -1002,4 +1044,4 @@ SECP256K1_INLINE static int secp256k1_scalar_is_even(const secp256k1_scalar *a) 
     return !(a->d[0] & 1);
 }
 
-#endif /* SECP256K1_SCALAR_REPR_IMPL_H */
+#endif /* SECP256K1_SCALAR_9X64_REPR_IMPL_H */
