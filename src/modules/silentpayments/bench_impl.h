@@ -54,12 +54,17 @@ static void bench_silentpayments_scan_setup(void* arg) {
         0xad, 0x57, 0xcf, 0x83, 0x87, 0x63, 0x9d, 0x3b, 0x40,
         0x96, 0xc5, 0x4f, 0x18, 0xf4, 0x00, 0x00, 0x00, 0x00,
     };
+#if SECP256K1_CURVE_BITS == 521
+    /* The point with an even Y whose X coordinate is 2^520. */
+    const unsigned char spend_pubkey[SECP256K1_FE_BYTES + 1] = {0x02, 0x01};
+#else
     const unsigned char spend_pubkey[33] = {
         0x02,0xee,0x97,0xdf,0x83,0xb2,0x54,0x6a,
         0xf5,0xa7,0xd0,0x62,0x15,0xd9,0x8b,0xcb,
         0x63,0x7f,0xe0,0x5d,0xd0,0xfa,0x37,0x3b,
         0xd8,0x20,0xe6,0x64,0xd3,0x72,0xde,0x9a,0x01
     };
+#endif
     const unsigned char scan_key[SECP256K1_SCALAR_BYTES] = {
         0xa8,0x90,0x54,0xc9,0x5b,0xe3,0xc3,0x01,
         0x56,0x65,0x74,0xf2,0xaa,0x93,0xad,0xe0,
@@ -79,6 +84,10 @@ static void bench_silentpayments_scan_setup(void* arg) {
     data->tx_inputs_ptrs[0] = &data->tx_inputs[0];
     CHECK(secp256k1_ec_pubkey_parse(data->ctx, &data->spend_pubkey, spend_pubkey, pubkeylen));
     memcpy(data->scan_key, scan_key, SECP256K1_SCALAR_BYTES);
+#if SECP256K1_CURVE_BITS == 521
+    /* A secret key is a number below the group order, whose first byte is 1. */
+    data->scan_key[0] = 1;
+#endif
     memcpy(data->smallest_outpoint, smallest_outpoint, 36);
 
     /* prepare transaction outputs for the "worst-case scanning attack",
@@ -88,7 +97,11 @@ static void bench_silentpayments_scan_setup(void* arg) {
         const secp256k1_silentpayments_recipient **recipients_ptrs = malloc(sizeof(secp256k1_silentpayments_recipient*) * data->num_outputs);
         const secp256k1_keypair *keypairs_ptrs[SP_BENCH_MAX_INPUTS];
         secp256k1_pubkey scan_pubkey, other_scan_pubkey;
+#if SECP256K1_CURVE_BITS == 521
+        unsigned char other_scan_seckey[SECP256K1_SCALAR_BYTES] = {1};
+#else
         unsigned char other_scan_seckey[SECP256K1_SCALAR_BYTES] = {99};
+#endif
         secp256k1_silentpayments_label label;
         secp256k1_pubkey labeled_spend_pubkey;
         int index_first_k;

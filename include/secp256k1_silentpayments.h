@@ -25,6 +25,13 @@ extern "C" {
  *  any wallet software already using libsecp256k1, this API should provide all
  *  the functions needed for a Silent Payments implementation without requiring
  *  any further elliptic-curve operations from the wallet.
+ *
+ *  If SECP256K1_CURVE_BITS is 521, the scheme is not BIP352. It has the same
+ *  structure with the 66-byte hash that secp256k1.h describes, the tags
+ *  "BIP0352-p521/Inputs", "BIP0352-p521/SharedSecret" and "BIP0352-p521/Label",
+ *  67-byte public keys and labels, and 66 bytes for secret keys, tweaks and
+ *  x-only public keys. The outpoint still has 36 bytes. There is no
+ *  specification for it yet and it may change.
  */
 
 /* Maximum number of Silent Payments recipients per group (i.e.
