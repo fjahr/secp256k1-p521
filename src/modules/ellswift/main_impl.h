@@ -7,7 +7,9 @@
 #define SECP256K1_MODULE_ELLSWIFT_MAIN_H
 
 #if SECP256K1_CURVE_BITS != 256
-#error "The ellswift module is not implemented for this curve yet"
+/* The encoding below is worked out for curves y^2 = x^3 + b. secp521r1 has
+ * a = -3, so the module does not exist for it. */
+#error "The ellswift module is not implemented for this curve"
 #endif
 
 #include "../../../include/secp256k1.h"

@@ -190,7 +190,7 @@ AC_ARG_ENABLE(module_musig,
     [SECP_SET_DEFAULT([enable_module_musig], [yes], [yes])])
 
 AC_ARG_ENABLE(module_ellswift,
-    AS_HELP_STRING([--enable-module-ellswift],[enable ElligatorSwift module [default=yes]]), [],
+    AS_HELP_STRING([--enable-module-ellswift],[enable ElligatorSwift module [default=yes, no for secp521r1]]), [given_module_ellswift=yes],
     [SECP_SET_DEFAULT([enable_module_ellswift], [yes], [yes])])
 
 AC_ARG_ENABLE(module_silentpayments,
@@ -436,6 +436,15 @@ if test x"$enable_module_silentpayments" = x"yes"; then
   fi
   enable_module_extrakeys=yes
   SECP_CONFIG_DEFINES="$SECP_CONFIG_DEFINES -DENABLE_MODULE_SILENTPAYMENTS=1"
+fi
+
+# The encoding of the ellswift module is implemented for curves with a = 0, so
+# secp521r1 has no such module. It is off there unless it was asked for.
+if test x"$set_curve_bits" = x"521" && test x"$enable_module_ellswift" = x"yes"; then
+  if test x"$given_module_ellswift" = x"yes"; then
+    AC_MSG_ERROR([The ellswift module does not exist for secp521r1.])
+  fi
+  enable_module_ellswift=no
 fi
 
 if test x"$enable_module_ellswift" = x"yes"; then

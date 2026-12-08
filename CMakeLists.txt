@@ -79,6 +79,11 @@ check_string_option_value(SECP256K1_CURVE_BITS)
 target_compile_definitions(secp256k1_common INTERFACE
   SECP256K1_CURVE_BITS=${SECP256K1_CURVE_BITS}
 )
+if(SECP256K1_CURVE_BITS EQUAL 521)
+  # The encoding of the ellswift module is implemented for curves with a = 0,
+  # so secp521r1 has no such module.
+  set(SECP256K1_ENABLE_MODULE_ELLSWIFT OFF)
+endif()
 
 set(SECP256K1_ECMULT_GEN_KB 86 CACHE STRING "The size of the precomputed table for signing in multiples of 1024 bytes (on typical platforms). Larger values result in possibly better signing or key generation performance at the cost of a larger table. Valid choices are 2, 22, 86. The default value is a reasonable setting for desktop machines (currently 86). [default=86]")
 set_property(CACHE SECP256K1_ECMULT_GEN_KB PROPERTY STRINGS 2 22 86)
